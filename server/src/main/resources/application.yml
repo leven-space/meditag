@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: meditag-server
+  datasource:
+    url: jdbc:h2:mem:meditag;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+server:
+  port: 8080
+
+# 云端 AI（百炼）配置：Key 只通过环境变量注入，绝不写入代码或仓库
+meditag:
+  ai:
+    # Key 只通过环境变量注入；未配置时 AI 代理返回 503，不影响其余接口
+    api-key: ${DASHSCOPE_API_KEY:}
+    endpoint: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

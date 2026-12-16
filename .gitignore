@@ -1,0 +1,31 @@
+# 构建产物
+**/build/
+**/dist/
+**/.gradle/
+**/.kotlin/
+*.tsbuildinfo
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# 本地配置与密钥（AI Key 只在 server 端用环境变量注入，不进仓库）
+local.properties
+.env
+.env.*
+*.keystore
+*.jks
+secrets.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 日志与临时
+*.log
+*.tmp
