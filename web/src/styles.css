@@ -28,10 +28,20 @@ th { color: #6b6b80; font-weight: 600; }
 .badge-expired { background: #fdecea; color: #c0392b; }
 .badge-unknown { background: #eef0f3; color: #6b6b80; }
 
-.timeline { list-style: none; padding: 0; }
+.needs-tag { margin-left: 8px; padding: 1px 8px; border-radius: 8px; font-size: 12px; background: #fff4e0; color: #b8860b; }
+
+.pack-count { white-space: nowrap; }
+
+label { margin-right: 16px; color: #6b6b80; }
+label select { margin-left: 6px; }
+
+.timeline { list-style: none; padding: 0; margin-top: 12px; }
 .timeline li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
 .log-time { color: #999; font-size: 13px; min-width: 160px; }
 .log-tag { font-size: 12px; padding: 1px 8px; border-radius: 8px; background: #eef0f3; }
 .log-warn .log-tag { background: #fff4e0; color: #b8860b; }
 .log-error .log-tag { background: #fdecea; color: #c0392b; }
+.log-mode { font-size: 12px; padding: 1px 8px; border-radius: 8px; }
+.log-mode-nfc { background: #e8f1fd; color: #1d4f91; }
+.log-mode-vision { background: #f1e9fd; color: #5b3a9e; }
 .error { color: #c0392b; padding: 20px; }
