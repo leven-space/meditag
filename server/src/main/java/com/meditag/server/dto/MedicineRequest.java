@@ -2,7 +2,7 @@ package com.meditag.server.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
-/** 上报/新建药品入参。DTO 与实体分离。 */
+/** 药品批次入参（DTO 与实体分离）。 */
 public record MedicineRequest(
         @NotBlank String id,
         @NotBlank String name,
@@ -10,11 +10,13 @@ public record MedicineRequest(
         String producer,
         String productionDate,
         String expiryDate,
+        String batchNo,
         String traceCode,
         String photoUrl,
-        String nfcUid,
         String familyId,
         String memberId,
         String usageNote,
-        String source
+        String source,
+        String identitySource,
+        Boolean needsTag
 ) {}

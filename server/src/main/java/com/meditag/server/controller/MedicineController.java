@@ -1,12 +1,12 @@
 package com.meditag.server.controller;
 
 import com.meditag.server.domain.Medicine;
-import com.meditag.server.dto.MedicineRequest;
+import com.meditag.server.dto.*;
 import com.meditag.server.service.MedicineService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 
 @RestController
@@ -16,30 +16,28 @@ public class MedicineController {
 
     private final MedicineService service;
 
-    /** 上报/新建（幂等，以 id 为键）。 */
+    /** 多板建档：1 Medicine + N Pack + N Tag 一次事务（幂等，以 medicine.id 为键）。 */
     @PostMapping
-    public ResponseEntity<Medicine> upsert(@Valid @RequestBody MedicineRequest req) {
-        return ResponseEntity.ok(service.upsert(req));
+    public MedicineDetail createBatch(@Valid @RequestBody RegisterMedicineRequest req) {
+        return service.createBatch(req);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Medicine> update(@PathVariable String id,
-                                           @Valid @RequestBody MedicineRequest req) {
-        if (!id.equals(req.id())) return ResponseEntity.badRequest().build();
-        return ResponseEntity.ok(service.upsert(req));
+    public Medicine update(@PathVariable String id,
+                           @Valid @RequestBody MedicineRequest req) {
+        return service.updateMedicine(id, req);
     }
 
-    /** 识别时查详情。 */
+    /** 药品批次详情（含其所有板/标签）。 */
     @GetMapping("/{id}")
-    public ResponseEntity<Medicine> get(@PathVariable String id) {
-        Medicine m = service.findById(id);
-        return m == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(m);
+    public MedicineDetail get(@PathVariable String id) {
+        return service.getDetail(id);
     }
 
+    /** 库存列表：按批次，附板数与过期状态。 */
     @GetMapping
-    public List<Medicine> list(@RequestParam(required = false) String familyId,
-                               @RequestParam(required = false) String status) {
-        // status 过滤（临期/过期）由前端按 expiryDate 计算；此处先按 family 过滤。
-        return service.listByFamily(familyId);
+    public List<MedicineSummary> list(@RequestParam(required = false) String familyId,
+                                      @RequestParam(required = false) String status) {
+        return service.listSummaries(familyId, status);
     }
 }

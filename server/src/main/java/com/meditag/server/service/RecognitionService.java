@@ -17,7 +17,10 @@ public class RecognitionService {
         return repository.save(RecognitionLog.builder()
                 .id(req.id())
                 .medicineId(req.medicineId())
+                .packId(req.packId())
                 .nfcUid(req.nfcUid())
+                .recognitionMode(req.recognitionMode() != null ? req.recognitionMode() : "nfc")
+                .confidence(req.confidence())
                 .resultStatus(req.resultStatus())
                 .deviceId(req.deviceId())
                 .timestamp(req.timestampEpoch() != null

@@ -9,7 +9,7 @@
 - `domain/`：JPA 实体；`dto/`：请求/响应 DTO，与实体分离。
 
 ## 约定
-- 上报幂等以 `id`（UUID）为键，见 `MedicineService.upsert`。
+- 上报幂等以 `id`（UUID）为键，见 `MedicineService.createBatch`（多板建档一次事务）。
 - 过期状态口径与 API 契约一致：`valid / expiring / expired / unknown`，解析失败一律 `unknown`，绝不放行。
 - **AI Key 只通过环境变量 `DASHSCOPE_API_KEY` 注入**，只能出现在 `AiRecognitionService`；禁止写入代码、日志、响应、仓库。未配置时 AI 接口返回 503，不影响其余接口。
 - `/api/v1/drug-lookup` 为未来权威查询占位，MVP 返回 501。
