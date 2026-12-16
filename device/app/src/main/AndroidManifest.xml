@@ -10,6 +10,7 @@
         android:name=".MeditagApplication"
         android:allowBackup="false"
         android:label="安心药盒"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Meditag"
         android:usesCleartextTraffic="false">
         <activity
