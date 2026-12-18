@@ -107,6 +107,7 @@ Medicine 药品批次（身份 + 效期，一次建档只存一份）
 | PATCH | `/api/v1/packs/{id}` | 标记开封 / 用完 | 设备 | MVP |
 | POST | `/api/v1/tags/bind` | 绑定 / 重绑标签 UID → packId（写坏重贴） | 设备 | MVP |
 | POST | `/api/v1/recognitions` | 上报识别记录 | 设备 | MVP |
+| GET | `/api/v1/recognitions?deviceId=&recognitionMode=&from=&to=&page=&size=` | 查询识别记录（按设备/识别通道/时间范围筛选 + 分页） | 网页 | MVP |
 | POST | `/api/v1/device-logs` | 上报设备日志（可批量） | 设备 | MVP |
 | GET | `/api/v1/device-logs?deviceId=&level=&from=&to=` | 查询日志 | 网页 | MVP |
 | GET | `/api/v1/stats` | 库存/临期/过期/板数统计 | 网页 | MVP |
@@ -233,13 +234,40 @@ Medicine 药品批次（身份 + 效期，一次建档只存一份）
 ```
 `timestampEpoch`（秒）省略时服务端取当前时间；`recognitionMode` 省略时按 `nfc` 处理。
 
-### 3.9 GET /api/v1/stats
+### 3.9 GET /api/v1/recognitions — 识别记录查询（网页日志页）
+
+按设备 / 识别通道 / 时间范围筛选，分页返回识别记录，供网页日志页按 `recognitionMode` 真实筛选（不再只能按事件语义归组）。
+
+| 查询参数 | 必填 | 说明 |
+|----------|------|------|
+| `deviceId` | 否 | 设备标识，精确匹配；省略/空白 = 不限 |
+| `recognitionMode` | 否 | `nfc` / `vision` / `fallback`；省略 = 不限；其他值 → `400 VALIDATION_FAILED` |
+| `from` | 否 | 起始时间，**epoch 秒（含）**，与 `/device-logs` 一致 |
+| `to` | 否 | 结束时间，**epoch 秒（含）**；`from > to` → `400 VALIDATION_FAILED` |
+| `page` | 否 | 页码，**0 起**，默认 `0`；负数 → `400 VALIDATION_FAILED` |
+| `size` | 否 | 每页条数，默认 `20`，范围 `1–200`；越界 → `400 VALIDATION_FAILED` |
+
+响应体：`RecognitionLog` 数组（结构见 §1.4），**按 `timestamp` 倒序**（同刻按 `id` 倒序，保证翻页稳定）：
+```jsonc
+[ { "id": "r1", "medicineId": "m1", "packId": "p2", "nfcUid": "04B2C4D5",
+    "recognitionMode": "nfc", "confidence": null,
+    "resultStatus": "valid", "deviceId": "note14pro-01",
+    "timestamp": "2026-12-16T07:32:16Z" } ]
+```
+响应头：`X-Total-Count` = 满足筛选条件的总条数（未分页），供日志页显示总数 / 判断是否还有下一页；末页之后返回空数组（`[]`）而非 404。
+
+```bash
+# 只看视觉通道、某设备近一天的记录，取第二页
+curl "http://localhost:8080/api/v1/recognitions?deviceId=note14pro-01&recognitionMode=vision&from=1797300000&to=1797386400&page=1&size=20"
+```
+
+### 3.10 GET /api/v1/stats
 ```jsonc
 { "total": 12, "expiring": 3, "expired": 1,
   "totalPacks": 30, "remainingPacks": 24 }   // 板数统计（v3.5 新增，remainingPacks = 未用完的板）
 ```
 
-### 3.10 POST /api/v1/ai/recognize?mode=label|vision
+### 3.11 POST /api/v1/ai/recognize?mode=label|vision
 请求：`multipart/form-data`，字段 `image`（照片）或 `code`（码数据）。
 响应（候选，**必须人工大字确认后**才落库）：
 ```jsonc
@@ -264,7 +292,7 @@ Medicine 药品批次（身份 + 效期，一次建档只存一份）
 
 | HTTP | code | 场景 |
 |------|------|------|
-| 400 | `VALIDATION_FAILED` | 必填缺失、packIndex 重复、status 非法、uid 空白 |
+| 400 | `VALIDATION_FAILED` | 必填缺失、packIndex 重复、status 非法、uid 空白、`recognitionMode` 非法、`page`/`size` 越界、`from > to` |
 | 404 | `NOT_FOUND` | 药品/板/标签不存在（含 resolve 反查失败） |
 | 409 | `DUPLICATE_BATCH_NO` / `DUPLICATE_TRACE_CODE` | 重复建档（附 `existingMedicineId`） |
 | 409 | `UID_ALREADY_BOUND` / `PACK_INDEX_CONFLICT` | 标签被其他药占用 / 板序号冲突 |
@@ -285,3 +313,4 @@ Medicine 药品批次（身份 + 效期，一次建档只存一份）
 - 旧契约的 `Medicine.nfcUid`、`GET /medicines/{id}` 两步识别（先查药再查效期）**作废**；设备端识别改为单次 `GET /resolve?uid=`。
 - 旧客户端若仍上报 `nfcUid` 字段：服务端忽略该字段，不报错（迁移期容忍），但新代码不得读取。
 - `POST /recognitions` 的 `nfcUid` 保留（标签 UID 是审计事实），新增 `packId` / `recognitionMode` / `confidence` 为可选。
+- 新增 `GET /recognitions` 查询接口（§3.9）：网页日志页据此按 `recognitionMode` / `deviceId` / 时间范围筛选并分页；`resultStatus` 暂不作为筛选参数（需要时再扩，不预留空参数）。
