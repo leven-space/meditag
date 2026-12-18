@@ -6,11 +6,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function stubFetch() {
+/** 环境无关的 fetch 响应桩（jsdom 下不保证有全局 Response）。 */
+function jsonResponse(
+  body: unknown,
+  headers: Record<string, string> = {},
+  status = 200,
+): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+    headers: { get: (key: string) => headers[key] ?? null },
+  } as unknown as Response
+}
+
+function stubFetch(
+  body: unknown = [],
+  headers: Record<string, string> = {},
+  status = 200,
+) {
   const calls: string[] = []
   vi.stubGlobal('fetch', (url: string) => {
     calls.push(url)
-    return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
+    return Promise.resolve(jsonResponse(body, headers, status))
   })
   return calls
 }
@@ -53,9 +71,54 @@ describe('api 查询参数 camelCase（契约 §1 命名约定）', () => {
   })
 
   it('HTTP 失败抛出错误，便于页面提示重试', async () => {
-    vi.stubGlobal('fetch', () =>
-      Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) }))
+    stubFetch({}, {}, 503)
 
     await expect(api.getStats()).rejects.toThrow('503')
+  })
+})
+
+describe('api.listRecognitions（识别记录查询）', () => {
+  it('recognitionMode / page / size / from / to 都按契约 camelCase 发送', async () => {
+    const calls = stubFetch()
+
+    await api.listRecognitions({
+      deviceId: 'note14pro-01',
+      recognitionMode: 'fallback',
+      from: 100,
+      to: 200,
+      page: 2,
+      size: 50,
+    })
+
+    expect(calls[0]).toBe(
+      '/api/v1/recognitions?deviceId=note14pro-01&recognitionMode=fallback'
+        + '&from=100&to=200&page=2&size=50',
+    )
+  })
+
+  it('page 为 0 时仍显式发送（默认页从 0 开始）', async () => {
+    const calls = stubFetch()
+
+    await api.listRecognitions({ page: 0, size: 20 })
+
+    expect(calls[0]).toBe('/api/v1/recognitions?page=0&size=20')
+  })
+
+  it('总数取 X-Total-Count（筛选后总数）', async () => {
+    stubFetch([], { 'X-Total-Count': '37' })
+
+    const page = await api.listRecognitions({ recognitionMode: 'nfc' })
+
+    expect(page.total).toBe(37)
+    expect(page.items).toEqual([])
+  })
+
+  it('缺少 X-Total-Count 时退回当前页条数', async () => {
+    stubFetch([{ id: 'r1' }, { id: 'r2' }])
+
+    const page = await api.listRecognitions()
+
+    expect(page.total).toBe(2)
+    expect(page.items).toHaveLength(2)
   })
 })
