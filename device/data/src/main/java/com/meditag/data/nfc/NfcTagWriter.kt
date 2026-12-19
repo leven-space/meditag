@@ -4,32 +4,57 @@ import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.Tag
 import android.nfc.tech.Ndef
+import com.meditag.domain.model.TagUid
 import java.nio.charset.StandardCharsets
 
+/** 单张标签的写入结果：uid 为硬件 UID，ok 仅在「写入成功且回读一致」时为 true。 */
+data class NfcWriteResult(
+    val uid: String,
+    val ok: Boolean,
+    val message: String? = null,
+)
+
 /**
- * NFC 写入：标签只写药品 ID，详情交给云端查询（与后台单一数据源一致）。
- * 写完必须回读校验比对 ID，避免贴了空标签或写错标签仍提示成功。
+ * NFC 写入（契约 §0 铁律）：标签内**只写自身 UID**，不写药名/效期等业务数据；
+ * 碰一碰时读到 UID 后由云端实时反查「UID → 板 → 批次」。
+ * 写完必须回读校验：回读内容与硬件 UID 不一致即视为写失败，避免贴了空标签仍提示成功。
  */
 class NfcTagWriter {
-    fun buildIdRecord(medicineId: String): NdefRecord = NdefRecord.createTextRecord("zh", medicineId)
+
+    /** 读标签硬件 UID（大写十六进制无分隔符），碰一碰与写入共用。 */
+    fun uidOf(tag: Tag): String = TagUid.fromBytes(tag.id)
+
+    fun buildUidRecord(uid: String): NdefRecord = NdefRecord.createTextRecord("zh", uid)
 
     /**
-     * 写入药品 ID 并回读校验。
-     * @return true 仅当写入成功且回读到的 ID 与期望一致。
+     * 把标签自身 UID 写入 NDEF 并回读校验。
+     * @return ok=true 仅当写入成功且回读到的文本与硬件 UID 完全一致。
      */
-    fun write(tag: Tag, medicineId: String): Boolean {
-        if (medicineId.isBlank()) return false
-        val ndef = Ndef.get(tag) ?: return false
+    fun write(tag: Tag): NfcWriteResult {
+        val uid = uidOf(tag)
+        if (uid.isBlank()) {
+            return NfcWriteResult(uid = "", ok = false, message = "没读到标签编号，请重新贴一下")
+        }
+        val ndef = Ndef.get(tag)
+            ?: return NfcWriteResult(uid, false, "这张标签不能用，请换一张")
         return try {
             ndef.connect()
-            if (!ndef.isWritable || ndef.maxSize < MIN_SIZE_BYTES) return false
-            val message = NdefMessage(arrayOf(buildIdRecord(medicineId)))
-            ndef.writeNdefMessage(message)
-            // 回读校验：写后立即读回首条文本记录，必须与期望 ID 完全一致
+            if (!ndef.isWritable) {
+                return NfcWriteResult(uid, false, "标签被锁定了，请换一张")
+            }
+            if (ndef.maxSize < MIN_SIZE_BYTES) {
+                return NfcWriteResult(uid, false, "标签容量太小，请换一张")
+            }
+            ndef.writeNdefMessage(NdefMessage(arrayOf(buildUidRecord(uid))))
+            // 回读校验：写后立即读回首条文本记录，必须与硬件 UID 完全一致
             val readBack = ndef.ndefMessage?.let { readFirstText(it) }
-            medicineId == readBack
+            if (uid == readBack) {
+                NfcWriteResult(uid, true)
+            } else {
+                NfcWriteResult(uid, false, "标签写入校验没通过，请再贴一次")
+            }
         } catch (e: Exception) {
-            false
+            NfcWriteResult(uid, false, "标签写坏了，请换一张再试")
         } finally {
             try { ndef.close() } catch (_: Exception) {}
         }
