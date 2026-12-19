@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安心药盒 · UI/UX 设计稿 v1（设备端 + 网页端）</title>
+<style>
+  :root{
+    --bg:#eef1f6; --panel:#fff; --ink:#171a21; --muted:#5b6273; --muted-2:#7a8294;
+    --line:#dfe4ec; --line-soft:#edf0f5;
+    --primary:#1a73e8; --primary-d:#1557b0; --primary-soft:#e8f0fe; --primary-line:#c3d9f7;
+    --valid:#1b5e20; --valid-soft:#e8f4e9;
+    --expiring:#8a4b00; --expiring-soft:#fff1dc;
+    --expired:#b3261e; --expired-soft:#fdecea;
+    --unknown:#5f6368; --unknown-soft:#eef0f3;
+    --amber-soft:#fff8e1; --amber-line:#f0d18a; --amber-ink:#6d4c00;
+    --violet:#5b3a9e; --violet-soft:#f1ecfb;
+    --shadow:0 10px 30px rgba(23,26,33,.08);
+    --radius:16px;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink); line-height:1.65;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;background:#eef1f6;padding:1px 5px;border-radius:5px;color:#33415c}
+  a{color:var(--primary-d)}
+  h2,h3,h4{margin:0}
+  p{margin:0}
+  ul{margin:0;padding-left:1.2em}
+  li+li{margin-top:4px}
+
+  /* ---------- 页头 ---------- */
+  .hero{background:linear-gradient(135deg,#0d223c 0%,#143d68 52%,#1a5fa8 100%);color:#fff;padding:54px 32px 42px}
+  .hero-inner{max-width:1380px;margin:0 auto}
+  .eyebrow{display:inline-block;font-size:12px;letter-spacing:.16em;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);padding:5px 12px;border-radius:999px}
+  .hero h1{font-size:40px;line-height:1.24;margin:18px 0 12px;letter-spacing:-.6px;font-weight:800}
+  .hero .lede{max-width:860px;font-size:17px;color:#d7e5f6}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+  .hero-meta span{font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);padding:6px 12px;border-radius:999px;color:#eaf2fb}
+  .hero-meta b{color:#fff}
+  .hero-note{margin-top:22px;font-size:13px;color:#a9c4e4}
+
+  /* ---------- 目录 ---------- */
+  .toc{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid #dce2ea}
+  .toc-inner{max-width:1380px;margin:0 auto;padding:9px 32px;display:flex;gap:6px;overflow-x:auto}
+  .toc a{flex:none;font-size:13px;color:#48536a;text-decoration:none;padding:7px 12px;border-radius:8px;white-space:nowrap}
+  .toc a:hover{background:#eef1f6;color:var(--ink)}
+
+  main{max-width:1380px;margin:0 auto;padding:4px 32px 90px}
+  .section{padding:38px 0 6px;border-top:1px solid #dce2ea;margin-top:30px}
+  #overview{border-top:none;margin-top:0;padding-top:36px}
+  .sec-head{display:flex;gap:16px;align-items:flex-start}
+  .sec-no{flex:none;width:44px;height:44px;border-radius:12px;background:var(--primary-d);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px;letter-spacing:.04em}
+  .sec-head h2{font-size:26px;letter-spacing:-.3px}
+  .sec-head p{margin-top:6px;color:var(--muted);font-size:15px;max-width:960px}
+  .lead{font-size:15px;color:#3f4859;max-width:1000px;margin-top:14px}
+  h3{font-size:19px;margin:30px 0 12px}
+  h3 .hint{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
+  h4{font-size:15px;margin-bottom:6px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;margin-top:16px}
+  .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+  .card h4{display:flex;align-items:center;gap:8px}
+  .kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-2);font-weight:700}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+
+  .callout{border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.7;border:1px solid}
+  .callout.info{background:var(--primary-soft);border-color:var(--primary-line);color:#173a66}
+  .callout.warn{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber-ink)}
+  .callout.danger{background:var(--expired-soft);border-color:#f3c0bb;color:#7a1a15}
+  .callout b{font-weight:800}
+
+  /* ---------- 概览 ---------- */
+  .pillar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px}
+  .pillar{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .pillar .num{width:26px;height:26px;border-radius:8px;background:#eef4fd;color:var(--primary-d);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+  .pillar b{display:block;font-size:15px;margin-bottom:3px}
+  .pillar p{font-size:13px;color:var(--muted);line-height:1.6}
+
+  .map-table{width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13.5px}
+  .map-table th{background:#f7f9fc;text-align:left;font-size:12px;letter-spacing:.04em;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--line);font-weight:700}
+  .map-table td{padding:11px 14px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .map-table tr:last-child td{border-bottom:none}
+  .map-table td:first-child{font-weight:700;white-space:nowrap}
+
+  /* ---------- 设备端 ---------- */
+  .stage-note{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .stage-note span{font-size:12.5px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;color:#3f4859}
+  .stage-note b{color:var(--primary-d)}
+  .token-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
+  .token{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .token b{display:block;font-size:20px;line-height:1.3}
+  .token span{font-size:12px;color:var(--muted)}
+
+  .device-grid{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;align-items:flex-start;margin-top:28px}
+  .screen-card{width:390px;display:flex;flex-direction:column;gap:14px}
+  .screen-head{display:flex;gap:10px;align-items:flex-start}
+  .screen-head .no{flex:none;width:40px;height:40px;border-radius:11px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--primary-d);box-shadow:0 2px 6px rgba(23,26,33,.05)}
+  .screen-head h3{font-size:16px;margin:0}
+  .screen-head p{font-size:12px;color:var(--muted);margin-top:1px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  .phone{
+    width:390px;height:840px;background:#14171d;border-radius:46px;padding:10px;position:relative;
+    box-shadow:0 26px 56px rgba(18,25,38,.26),0 4px 14px rgba(18,25,38,.16);flex:none;
+  }
+  .phone::before{content:"";position:absolute;top:26px;right:-2px;width:3px;height:74px;background:#343a46;border-radius:0 3px 3px 0}
+  .phone::after{content:"";position:absolute;top:120px;right:-3px;width:4px;height:58px;background:#343a46;border-radius:0 4px 4px 0}
+  .phone-screen{width:100%;height:100%;background:#fff;border-radius:37px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .phone-notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:108px;height:24px;background:#14171d;border-radius:0 0 15px 15px;z-index:6}
+  .d-statusbar{height:30px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:12px;font-weight:700;color:#2b3240;letter-spacing:.02em}
+  .d-statusbar .sys{font-size:11px;color:#5b6273;font-weight:600}
+  .d-body{flex:1;min-height:0;padding:10px 22px 18px;display:flex;flex-direction:column;gap:14px;overflow:hidden;position:relative}
+  .d-top{display:flex;align-items:center;justify-content:space-between;min-height:44px;flex:none;gap:10px}
+  .d-top-mid{display:flex;align-items:center;gap:10px;min-width:0}
+  .d-brand{font-size:21px;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
+  .d-brand small{display:block;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:1px}
+  .d-back{flex:none;width:48px;height:48px;border-radius:13px;background:#f1f3f7;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#3b4352}
+  .d-chip{display:inline-flex;align-items:center;gap:6px;font-size:16px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap}
+  .d-chip.green{background:var(--valid-soft);color:var(--valid)}
+  .d-chip.blue{background:var(--primary-soft);color:var(--primary-d)}
+  .d-chip.amber{background:var(--expiring-soft);color:var(--expiring)}
+  .d-chip.red{background:var(--expired-soft);color:var(--expired)}
+  .d-chip.gray{background:var(--unknown-soft);color:var(--unknown)}
+  .d-chip.board{font-size:24px;font-weight:800;padding:4px 12px}
+  .d-dot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+
+  .d-title{font-size:32px;font-weight:800;line-height:1.28;text-align:center;letter-spacing:-.4px;margin:0}
+  .d-title.left{text-align:left}
+  .d-sub{font-size:24px;color:#3f4859;text-align:center;line-height:1.5;margin:0}
+  .d-sub.left{text-align:left}
+  .d-meta{font-size:18px;color:var(--muted);line-height:1.5}
+  .d-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:0}
+  .d-stack{display:flex;flex-direction:column;gap:12px;margin-top:auto;flex:none}
+  .d-inline{display:flex;gap:10px}
+  .d-inline>*{flex:1}
+
+  .d-btn{min-height:64px;border-radius:16px;border:none;background:var(--primary);color:#fff;font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:8px 14px;line-height:1.25;font-family:inherit}
+  .d-btn.gray{background:#5f6368}
+  .d-btn.outline{background:#fff;border:2px solid #c7cfdb;color:#2b3240}
+  .d-btn.soft-warn{background:var(--expiring-soft);border:2px solid #efcf9a;color:var(--expiring)}
+  .d-btn.small{min-height:56px;font-size:21px;border-radius:14px}
+  .d-btn.ghost{background:#f4f6fa;color:#39414f;border:2px solid #e0e5ee}
+
+  .nfc-zone{position:relative;width:186px;height:186px;border-radius:50%;flex:none;margin:2px auto;
+    background:radial-gradient(circle at 50% 44%,#ecf4ff 0%,#d7e7fb 70%,#c6dbf8 100%);
+    display:flex;align-items:center;justify-content:center}
+  .nfc-zone::before,.nfc-zone::after{content:"";position:absolute;border:2px solid #1a73e8;border-radius:50%;inset:14px;opacity:.24}
+  .nfc-zone::after{inset:36px;opacity:.16}
+  .nfc-zone.live::before{animation:nfcPulse 2.4s ease-out infinite}
+  .nfc-zone.live::after{animation:nfcPulse 2.4s ease-out .8s infinite}
+  @keyframes nfcPulse{0%{transform:scale(.86);opacity:.34}70%{transform:scale(1.12);opacity:0}100%{transform:scale(1.12);opacity:0}}
+  .nfc-phone-shape{width:72px;height:120px;border:5px solid var(--primary-d);border-radius:16px;background:#fff;position:relative;z-index:2}
+  .nfc-phone-shape::before{content:"";position:absolute;top:9px;left:50%;transform:translateX(-50%);width:26px;height:5px;border-radius:4px;background:#c7d6ee}
+  .nfc-phone-shape::after{content:"";position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:19px;height:19px;border:2px solid #9db8da;border-radius:50%}
+
+  .d-name{font-size:36px;font-weight:800;line-height:1.22;text-align:center;letter-spacing:-.5px;margin:0}
+  .d-exp{font-size:26px;color:#3f4859;text-align:center;line-height:1.4}
+  .d-status{min-height:96px;border-radius:16px;color:#fff;font-size:32px;font-weight:800;display:flex;align-items:center;justify-content:center;text-align:center;padding:14px 16px;line-height:1.28;letter-spacing:-.3px}
+  .d-status.valid{background:var(--valid)} .d-status.expiring{background:var(--expiring)}
+  .d-status.expired{background:var(--expired)} .d-status.unknown{background:var(--unknown)}
+  .d-tts{display:flex;align-items:center;justify-content:center;gap:10px;font-size:19px;color:var(--primary-d);font-weight:700}
+  .bars{display:flex;align-items:flex-end;gap:3px;height:22px}
+  .bars i{display:block;width:4px;background:var(--primary);border-radius:3px;animation:wave 1.1s ease-in-out infinite}
+  .bars i:nth-child(1){height:9px} .bars i:nth-child(2){height:18px;animation-delay:.12s}
+  .bars i:nth-child(3){height:13px;animation-delay:.24s} .bars i:nth-child(4){height:22px;animation-delay:.36s}
+  .bars i:nth-child(5){height:11px;animation-delay:.48s}
+  @keyframes wave{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+
+  .d-note{border-radius:14px;padding:12px 14px;font-size:24px;line-height:1.45;border:1px solid}
+  .d-note.amber{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber-ink)}
+  .d-note.red{background:var(--expired-soft);border-color:#f0bcb7;color:#7d1a14}
+  .d-note.blue{background:var(--primary-soft);border-color:var(--primary-line);color:#173a66}
+  .d-note.violet{background:var(--violet-soft);border-color:#d8c9f2;color:#432a78}
+  .d-note b{font-weight:800}
+
+  .d-stepbar{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:var(--muted);flex:none;flex-wrap:wrap}
+  .d-stepbar b{color:var(--primary-d);font-weight:800}
+  .d-stepbar .sep{color:#c3cad6}
+  .d-form{display:flex;flex-direction:column;gap:9px}
+  .d-field{border:2.5px solid #9aa0a6;border-radius:14px;min-height:64px;padding:5px 14px;display:flex;flex-direction:column;justify-content:center;background:#fff}
+  .d-field.focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(26,115,232,.14)}
+  .d-field .fl{font-size:16px;color:#4d5666;line-height:1.2;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .d-field .fv{font-size:24px;font-weight:600;line-height:1.3;color:#1d2330}
+  .d-cand{font-size:11px;font-weight:700;color:var(--primary-d);background:var(--primary-soft);border-radius:999px;padding:1px 6px;white-space:nowrap}
+  .d-more{font-size:24px;font-weight:700;color:var(--primary-d);padding:2px 0}
+  .d-ai{background:var(--primary-soft);border:1px solid var(--primary-line);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+  .d-ai .lbl{font-size:14px;font-weight:800;color:var(--primary-d);letter-spacing:.06em}
+  .d-ai .val{font-size:24px;font-weight:800;line-height:1.3;color:#10233c}
+  .d-ai .meta{font-size:16px;color:#42526b}
+
+  .pack-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .d-pack{height:64px;border-radius:16px;border:2px solid #c7cfdb;background:#fff;color:#2b3240;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;font-family:inherit}
+  .d-pack.on{background:var(--valid);border-color:var(--valid);color:#fff}
+
+  .d-progress{display:flex;align-items:center;justify-content:space-between;font-size:20px;font-weight:700;color:#3f4859}
+  .d-bar{height:10px;border-radius:99px;background:#e6eaf1;overflow:hidden;margin-top:6px}
+  .d-bar i{display:block;height:100%;background:var(--primary);border-radius:99px}
+  .d-slot{display:flex;align-items:center;gap:11px;border:2px solid var(--line);border-radius:14px;padding:9px 12px;min-height:68px;background:#fff}
+  .d-slot .idx{flex:none;width:48px;height:48px;border-radius:11px;background:#eef1f6;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#3b4352}
+  .d-slot .txt{flex:1;min-width:0}
+  .d-slot .t1{display:block;font-size:23px;font-weight:800;line-height:1.3}
+  .d-slot .t2{display:block;font-size:16px;color:var(--muted);line-height:1.35}
+  .d-slot.done{border-color:#b7d8bb;background:#f4faf5}
+  .d-slot.done .idx{background:#dcefdd;color:var(--valid)}
+  .d-slot.now{border-color:var(--primary);border-style:dashed;background:#f3f8ff;box-shadow:0 0 0 3px rgba(26,115,232,.09)}
+  .d-slot.now .idx{background:var(--primary-soft);color:var(--primary-d)}
+  .d-slot .st{flex:none;font-size:15px;font-weight:800}
+  .d-slot.done .st{color:var(--valid)} .d-slot.now .st{color:var(--primary-d)} .d-slot .st.wait{color:var(--muted-2)}
+
+  .d-check{width:84px;height:84px;border-radius:50%;background:var(--valid);color:#fff;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;margin:6px auto 0}
+  .d-summary{font-size:24px;color:#3f4859;text-align:center;line-height:1.5}
+
+  .d-anno{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.7;color:#3f4859}
+  .d-anno p+p{margin-top:6px}
+  .d-anno .k{display:inline-block;min-width:44px;font-weight:800;color:var(--primary-d);font-size:12px;letter-spacing:.02em}
+  .d-anno code{font-size:11px}
+  .d-anno .warnline{color:#7a1a15}
+
+  /* ---------- 状态色规范 ---------- */
+  .status-spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+  .status-card{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff}
+  .status-card .blk{color:#fff;font-size:22px;font-weight:800;min-height:72px;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;line-height:1.3}
+  .status-card .meta{padding:10px 12px;font-size:12.5px;color:var(--muted);line-height:1.6}
+  .blk.valid{background:var(--valid)} .blk.expiring{background:var(--expiring)}
+  .blk.expired{background:var(--expired)} .blk.unknown{background:var(--unknown)}
+  .ratio{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#33415c}
+
+  /* ---------- 网页端 ---------- */
+  .browser{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow);max-width:1180px;margin-left:auto;margin-right:auto}
+  .browser-bar{height:42px;background:#f4f7fb;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 14px}
+  .browser-dots{display:flex;gap:5px;flex:none}
+  .browser-dots i{width:9px;height:9px;border-radius:50%;background:#d3d9e4;display:block}
+  .browser-dots i:nth-child(1){background:#e8a19b} .browser-dots i:nth-child(2){background:#e8cf9b} .browser-dots i:nth-child(3){background:#a9cfae}
+  .browser-url{flex:1;max-width:520px;background:#fff;border:1px solid var(--line);border-radius:999px;height:24px;display:flex;align-items:center;padding:0 12px;font-size:12px;color:#7a8294}
+  .browser-meta{font-size:11.5px;color:var(--muted-2);white-space:nowrap}
+  .w-app{padding:22px 28px 26px;background:#fbfcfe}
+  .w-nav{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+  .w-brand{font-size:19px;font-weight:800;display:flex;align-items:center;gap:9px;white-space:nowrap}
+  .w-family{font-size:11.5px;font-weight:600;color:var(--muted);background:#eef1f6;padding:2px 8px;border-radius:999px}
+  .w-tabs{display:flex;gap:4px}
+  .w-tab{font-size:14px;color:#4a5265;padding:7px 13px;border-radius:9px}
+  .w-tab.active{background:var(--primary-soft);color:var(--primary-d);font-weight:700}
+  .w-nav-right{display:flex;align-items:center;gap:10px;white-space:nowrap}
+  .w-updated{font-size:12px;color:var(--muted-2)}
+  .w-btn{font-size:13px;font-weight:600;color:#fff;background:var(--primary-d);border:none;border-radius:9px;padding:8px 14px;min-height:40px;font-family:inherit}
+  .w-btn.ghost{background:#fff;color:#3b4352;border:1px solid #cfd6e2}
+  .w-page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:20px 0 16px}
+  .w-title{font-size:25px;font-weight:800;letter-spacing:-.3px;line-height:1.3}
+  .w-sub{font-size:13.5px;color:var(--muted);margin-top:3px}
+  .w-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .w-kpi{background:#fff;border:1px solid var(--line);border-radius:13px;padding:13px 15px;display:flex;flex-direction:column;gap:1px}
+  .w-kpi span{font-size:12.5px;color:var(--muted);font-weight:600}
+  .w-kpi b{font-size:26px;line-height:1.25;letter-spacing:-.5px}
+  .w-kpi i{font-style:normal;font-size:11.5px;color:var(--muted-2)}
+  .w-kpi .unit{font-size:15px;font-weight:600;color:var(--muted-2);margin-left:2px}
+  .w-kpi.warn b{color:var(--expiring)} .w-kpi.danger b{color:var(--expired)}
+  .w-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+  .w-chips{display:flex;background:#eef1f6;border-radius:11px;padding:3px;gap:1px}
+  .w-chip{font-size:13px;color:#4a5265;padding:6px 11px;border-radius:8px;white-space:nowrap}
+  .w-chip.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(23,26,33,.1)}
+  .w-toggle{font-size:13px;color:#3b4352;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+  .w-toggle input{accent-color:var(--primary-d);width:15px;height:15px}
+  .w-count{background:var(--expiring-soft);color:var(--expiring);border-radius:999px;padding:0 6px;font-size:11px;font-weight:800}
+  .w-search{flex:1;min-width:170px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 10px;color:var(--muted-2);font-size:13px}
+  .w-search input{border:none;outline:none;background:transparent;flex:1;font-size:13px;color:#3b4352;font-family:inherit}
+  .w-select{font-size:13px;color:#3b4352;border:1px solid var(--line);border-radius:9px;background:#fff;padding:7px 10px;font-family:inherit}
+  .w-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden;font-size:14.5px}
+  .w-table th{background:#f6f8fc;color:var(--muted);font-size:11.5px;letter-spacing:.03em;font-weight:700;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .w-table td{padding:12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  .w-table tbody tr:last-child td{border-bottom:none}
+  .w-table b{font-size:15px;font-weight:700}
+  .w-spec{display:block;font-size:12px;color:var(--muted-2);margin-top:1px}
+  .w-packline{display:block;font-size:13px;color:#3b4352}
+  .w-mini-bar{display:block;height:5px;border-radius:99px;background:#e9edf3;margin-top:5px;overflow:hidden}
+  .w-mini-bar i{display:block;height:100%;background:var(--valid);border-radius:99px}
+  .row-danger td{background:#fffafa}
+  .row-danger .w-mini-bar i{background:var(--expired)}
+  .w-date-danger{color:var(--expired);font-weight:700}
+  .w-muted{color:var(--muted-2)}
+  .w-badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+  .w-badge.valid{background:var(--valid-soft);color:var(--valid)}
+  .w-badge.expiring{background:var(--expiring-soft);color:var(--expiring)}
+  .w-badge.expired{background:var(--expired-soft);color:var(--expired)}
+  .w-badge.unknown{background:var(--unknown-soft);color:#4a5058}
+  .w-pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;margin-left:4px;white-space:nowrap}
+  .w-pill.amber{background:var(--expiring-soft);color:var(--expiring)}
+  .w-icon{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#4a5265;font-size:13px;line-height:1}
+  .w-subrow td{background:#f7f9fc;padding:10px 14px}
+  .w-packs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .w-pack-chip{font-size:12px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 9px;color:#3b4352}
+  .w-pack-chip b{font-size:12px;color:var(--primary-d);margin-right:3px}
+  .w-pack-hint{font-size:11.5px;color:var(--muted-2)}
+  .w-table-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:9px}
+
+  /* 日志页 */
+  .w-log-table th{white-space:nowrap}
+  .w-time{font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .w-time b{display:block;font-size:13px;color:#2b3240;font-weight:700}
+  .w-mode{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .w-mode.nfc{background:#e7f0fd;color:#174c8c}
+  .w-mode.vision{background:var(--violet-soft);color:var(--violet)}
+  .w-mode.fallback{background:var(--unknown-soft);color:#4a5058}
+  .w-log-name{font-size:14px;font-weight:700}
+  .w-log-sub{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+  .w-uid{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;background:#f1f4f8;border-radius:5px;padding:1px 6px;color:#4a5265;white-space:nowrap}
+  .w-conf{display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .w-confbar{width:58px;height:6px;background:#e9edf3;border-radius:99px;overflow:hidden}
+  .w-confbar i{display:block;height:100%;background:var(--primary-d);border-radius:99px}
+  .w-conf-num{font-size:12px;font-weight:700;color:#3b4352}
+  .w-low{font-size:10.5px;font-weight:800;color:var(--expiring);background:var(--expiring-soft);padding:1px 5px;border-radius:5px}
+  .w-none{color:var(--muted-2);font-size:12px}
+  .w-pager{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:12.5px;color:var(--muted)}
+  .w-pages{display:flex;align-items:center;gap:4px}
+  .w-page{min-width:36px;height:36px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:12.5px;color:#3b4352;display:inline-flex;align-items:center;justify-content:center;padding:0 8px}
+  .w-page.on{background:var(--primary-d);border-color:var(--primary-d);color:#fff;font-weight:700}
+  .w-page.disabled{color:#b8bfcc}
+
+  /* 概览页 */
+  .w-kpi5{grid-template-columns:repeat(5,1fr)}
+  .w-overview-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+  .w-panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px 18px}
+  .w-panel h4{font-size:14px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .w-panel h4 span{font-size:11.5px;font-weight:500;color:var(--muted-2)}
+  .w-dist{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:14px 0 10px;background:#eef1f6}
+  .w-dist i{display:block;height:100%}
+  .w-dist .seg-valid{background:var(--valid)} .w-dist .seg-expiring{background:var(--expiring)}
+  .w-dist .seg-expired{background:var(--expired)} .w-dist .seg-unknown{background:var(--unknown)}
+  .w-legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:12px;color:var(--muted)}
+  .w-legend span{display:inline-flex;align-items:center;gap:6px}
+  .w-legend i{width:8px;height:8px;border-radius:50%;display:block}
+  .w-bigbar{height:9px;background:#eef1f6;border-radius:99px;overflow:hidden;margin:12px 0 8px}
+  .w-bigbar i{display:block;height:100%;background:var(--primary-d);border-radius:99px}
+  .w-panel-row{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
+  .w-panel-row b{color:var(--ink)}
+  .w-rec-list{list-style:none;padding:0;margin:12px 0 0}
+  .w-rec-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line-soft);font-size:12.5px}
+  .w-rec-list li:first-child{border-top:none}
+  .w-rec-list .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w-source{font-size:11px;color:var(--muted-2);margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+
+  /* 空态 / 失败态 */
+  .state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .state-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:250px;gap:8px}
+  .state-card.dashed{border-style:dashed;background:#fdfefe}
+  .state-card .ico{width:56px;height:56px;border-radius:50%;background:#eef2f8;color:#6a7488;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+  .state-card h4{font-size:16px;font-weight:800}
+  .state-card p{font-size:13px;color:var(--muted);max-width:290px;line-height:1.65}
+  .state-card .actions{display:flex;gap:8px;margin-top:6px}
+  .state-card .tag{font-size:11px;font-weight:800;letter-spacing:.05em;color:var(--muted-2);background:#f1f4f8;border-radius:6px;padding:2px 7px}
+  .state-card.err{border-color:#f0c2bd;background:#fffbfa}
+  .state-card.err .ico{background:var(--expired-soft);color:var(--expired)}
+  .state-card.err h4{color:#8a1d17}
+  .skeleton{width:100%;margin-top:6px}
+  .skeleton i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#eef1f6,#e2e7ef,#eef1f6);background-size:200% 100%;animation:shimmer 1.4s linear infinite;margin-bottom:8px}
+  .skeleton i:nth-child(2){width:82%} .skeleton i:nth-child(3){width:64%}
+  @keyframes shimmer{0%{background-position:180% 0}100%{background-position:-40% 0}}
+
+  /* ---------- 状态流转 ---------- */
+  .flow-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+  .flow-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .flow-card h4{font-size:15px;margin-bottom:14px}
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .node{font-size:12.5px;font-weight:700;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#f8fafc;color:#2b3240;text-align:center;line-height:1.4}
+  .node.start{background:var(--primary-soft);border-color:var(--primary-line);color:var(--primary-d)}
+  .node.ok{background:var(--valid-soft);border-color:#bcd9bf;color:var(--valid)}
+  .node.warn{background:var(--expiring-soft);border-color:#efd0a0;color:var(--expiring)}
+  .node.bad{background:var(--expired-soft);border-color:#f1c0bb;color:var(--expired)}
+  .node.ghost{background:#fff;border-style:dashed;color:#5b6273}
+  .arrow{color:#9aa4b6;font-size:13px}
+  .branch{margin-top:10px;padding-left:14px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:8px}
+  .branch .line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+  .branch .line b{color:#2b3240}
+
+  /* ---------- 规范表 ---------- */
+  .spec-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13.5px;margin-top:14px}
+  .spec-table th{background:#f6f8fc;color:var(--muted);font-size:11.5px;letter-spacing:.04em;text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);font-weight:700}
+  .spec-table td{padding:11px 13px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .spec-table tr:last-child td{border-bottom:none}
+  .spec-table td b{font-weight:700}
+  .spec-table .yes{color:var(--valid);font-weight:700}
+  .spec-table .no{color:var(--expired);font-weight:700}
+  .spec-table .partial{color:var(--expiring);font-weight:700}
+  .sev{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.03em;padding:2px 7px;border-radius:5px;white-space:nowrap}
+  .sev.block{background:var(--expired-soft);color:var(--expired)}
+  .sev.high{background:var(--expiring-soft);color:var(--expiring)}
+  .sev.mid{background:var(--primary-soft);color:var(--primary-d)}
+  .sev.low{background:var(--unknown-soft);color:#4a5058}
+
+  .checklist{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:14px}
+  .check{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px;font-size:13px}
+  .check b{display:block;font-size:13px;margin-bottom:3px}
+  .check span{color:var(--muted);line-height:1.6}
+  .check .ok{color:var(--valid);font-weight:800;margin-right:5px}
+
+  .decision{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft)}
+  .decision:last-child{border-bottom:none}
+  .decision .q{flex:none;width:34px;height:34px;border-radius:9px;background:#eef4fd;color:var(--primary-d);font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+  .decision b{font-size:14px}
+  .decision p{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.65}
+
+  footer{border-top:1px solid #dce2ea;margin-top:40px;padding:24px 0 60px;font-size:12.5px;color:var(--muted);line-height:1.8}
+
+  @media (max-width:1000px){
+    .w-kpi5{grid-template-columns:repeat(3,1fr)}
+    .w-overview-grid{grid-template-columns:1fr}
+    .w-kpis{grid-template-columns:repeat(2,1fr)}
+    .w-nav{flex-wrap:wrap}
+  }
+  @media (max-width:900px){
+    main{padding:0 18px 60px}
+    .hero{padding:40px 18px 32px}
+    .hero h1{font-size:30px}
+    .toc-inner{padding:8px 18px}
+    .w-table{display:block;overflow-x:auto}
+    .browser-meta{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    html{scroll-behavior:auto}
+  }
+  @media print{
+    body{background:#fff}
+    .toc{display:none}
+    .phone{box-shadow:none}
+    .section{page-break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">UI / UX DESIGN SPEC · V1</span>
+    <h1>安心药盒 · 双端界面设计稿</h1>
+    <p class="lede">把「碰一下就知道是什么药」做成老人敢用、家属看得懂的界面。覆盖设备端认药流 6 个状态与多板建档 4 个步骤，以及网页端库存、识别日志、概览与异常状态。</p>
+    <div class="hero-meta">
+      <span>依据 <b>产品文档 v3.5</b></span>
+      <span>契约 <b>api.md v2（批次 / 板 / 标签）</b></span>
+      <span>范围 <b>M0 / MVP</b></span>
+      <span>设备端 <b>10 屏</b></span>
+      <span>网页端 <b>4 组</b></span>
+      <span><b>2026-12-19</b></span>
+    </div>
+    <p class="hero-note">静态设计稿，不含可运行逻辑。未改动 device/、web/ 现有实现，未改动 docs/contracts/api.md。</p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <div class="toc-inner">
+    <a href="#overview">概览与原则</a>
+    <a href="#device">设备端设计稿</a>
+    <a href="#web">网页端设计稿</a>
+    <a href="#flow">状态流转</a>
+    <a href="#a11y">适老化与可访问性</a>
+    <a href="#diff">与现有实现的差异</a>
+    <a href="#deps">依赖与待确认</a>
+    <a href="#decisions">设计决策</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 0 概览 ============ -->
+<section class="section" id="overview">
+  <div class="sec-head">
+    <div class="sec-no">00</div>
+    <div>
+      <h2>设计概览与原则</h2>
+      <p>先把「不让人做选择题」落到每一屏：设备端只保留一个主任务，网页端只回答家属最关心的三个问题——还剩几板、什么时候过期、老人最近碰了什么。</p>
+    </div>
+  </div>
+
+  <div class="pillar-grid">
+    <div class="pillar">
+      <div class="num">1</div>
+      <b>一屏只做一件事</b>
+      <p>设备端每屏一个主按钮、全宽、固定底部；退出与跳转一律次级样式，避免和主任务抢注意力。</p>
+    </div>
+    <div class="pillar">
+      <div class="num">2</div>
+      <b>状态用「文字 + 色块」双通道</b>
+      <p>过期不止变红，还必须写「已过期，请勿服用」并给出下一步；色盲、弱视、强光下都能读懂。</p>
+    </div>
+    <div class="pillar">
+      <div class="num">3</div>
+      <b>等待与失败必须可行动</b>
+      <p>云端优先意味着网络是主路径。识别中说明「在问云端」，失败给「再试一次」大按钮，不排队、不假装成功。</p>
+    </div>
+    <div class="pillar">
+      <div class="num">4</div>
+      <b>板是一等信息，不是附注</b>
+      <p>药名回答「是什么」，板序号回答「吃哪一块」。播报、日志、库存三处统一用「第 N 板 · 共 M 板」。</p>
+    </div>
+  </div>
+
+  <h3>这份稿子怎么读<span class="hint">按需求逐项对应，方便评审时勾选</span></h3>
+  <table class="map-table">
+    <thead>
+      <tr><th>需求项</th><th>对应稿件</th><th>关键结论</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>待碰 / 识别中 / 成功 / 未建档 / 失败</td><td>D1 – D6</td><td>保留「碰一下即结果」零点击主路径；未建档增加可感知的承接状态，而不是直接甩出表单。</td></tr>
+      <tr><td>建档：候选确认 → 选板数 → 逐板贴标签 → 完工</td><td>D7 – D10</td><td>拆成显式 3 步，AI 候选逐字段标注可信度；板数 1–6 用 3 列大按钮；完工页明确「待补标签」。</td></tr>
+      <tr><td>库存看板（板数、待补标签、状态筛选）</td><td>W1</td><td>KPI 概览 + 状态筛选 + 可展开批次行，行内直接看每块板与标签状态。</td></tr>
+      <tr><td>识别日志（通道筛选、置信度、分页）</td><td>W2</td><td>通道 chips + 设备 / 时间筛选；视觉记录显示置信度并标「低置信」；药名与板序号替代原始 UUID。</td></tr>
+      <tr><td>概览统计</td><td>W3</td><td>今日识别、批次、临期、过期、板数五张卡，配状态分布与通道构成；每块标注数据来源。</td></tr>
+      <tr><td>空态与失败态</td><td>W4</td><td>区分「还没有数据」「筛选无结果」「加载失败」，失败只替换数据区，保留页面框架。</td></tr>
+      <tr><td>适老化与可访问性</td><td>第 04 章</td><td>字号 / 触点 / 对比度 / 朗读 / 焦点 / 动效逐项给出验收口径。</td></tr>
+      <tr><td>与现有实现的差异</td><td>第 05 章</td><td>20 条逐文件差异，含 4 条需要先补契约或 ViewModel 的依赖项。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout info" style="margin-top:20px">
+    <b>设计边界：</b>本稿只覆盖 M0 的录入建档、碰一碰识别、库存 / 识别日志看板。视觉降级认药（vision）在 UI 中只保留「识别通道」这一信息维度与 M1 未开放提示，不设计可点击的假能力；网页保持只读，不设计「标记开封 / 用完」等写操作入口。
+  </div>
+</section>
+
+<!-- ============ 1 设备端 ============ -->
+<section class="section" id="device">
+  <div class="sec-head">
+    <div class="sec-no">01</div>
+    <div>
+      <h2>设备端 · 认药流与多板建档</h2>
+      <p>面向老人的 Android 手机（Redmi Note 14 Pro）。默认进入待碰页，NFC 前台调度读到标签后自动分流；建档是角落里的低频入口，但一旦进入就必须清楚、可退、可重试。</p>
+    </div>
+  </div>
+
+  <div class="stage-note">
+    <span>基准宽度 <b>390dp</b></span>
+    <span>正文 <b>24sp</b></span>
+    <span>标题 <b>32sp</b></span>
+    <span>触点 <b>≥64dp</b></span>
+    <span>页边距 <b>24dp</b></span>
+    <span>元素间距 <b>20dp</b></span>
+    <span>状态色 <b>绿 / 棕橙 / 红 / 灰</b></span>
+  </div>
+
+  <div class="token-strip">
+    <div class="token"><b>32sp</b><span>页面标题 · 状态块</span></div>
+    <div class="token"><b>24sp</b><span>正文 · 按钮 · 输入值</span></div>
+    <div class="token"><b>64dp</b><span>按钮 / 输入框最小高度</span></div>
+    <div class="token"><b>20dp</b><span>纵向节奏 · 卡片间距</span></div>
+    <div class="token"><b>16dp</b><span>按钮与卡片圆角</span></div>
+    <div class="token"><b>1 个</b><span>每屏主按钮数量</span></div>
+  </div>
+
+  <div class="device-grid">
+
+    <!-- D1 待碰 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D1</span>
+        <div><h3>待碰页</h3><p>TapState.Idle · TapScreen</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-brand">安心药盒<small>碰一碰，就知道是什么药</small></div>
+              <span class="d-chip green"><i class="d-dot"></i>NFC 已开启</span>
+            </div>
+            <div class="d-center">
+              <div class="nfc-zone live">
+                <div class="nfc-phone-shape"></div>
+              </div>
+              <h2 class="d-title">把药贴到<br>手机背面</h2>
+              <p class="d-sub">听到提示音就不用操作<br>我会大声告诉您这是什么药</p>
+              <span class="d-chip blue">不用点屏幕，碰一下就行</span>
+            </div>
+            <div class="d-stack">
+              <button class="d-btn outline" type="button">药还没建档？点这里录入</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>让老人把药板贴到 NFC 区，零点击得到结果。</p>
+        <p><span class="k">层级</span>建档入口是次级描边按钮，不与「贴药」争夺注意力；不做「录入 / 识别」选择题。</p>
+        <p><span class="k">无障碍</span>标题 32sp、说明 24sp；碰触后由系统提示音 + TTS 播报接手，不要求看屏幕。</p>
+        <p><span class="k">实现</span>对应 <code>TapScreen.kt</code> 的 <code>IdleContent</code>；建议补一个「NFC 未开启」的就地提示（见第 05 章）。</p>
+      </div>
+    </figure>
+
+    <!-- D2 识别中 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D2</span>
+        <div><h3>识别中</h3><p>TapState.Resolving</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-brand">安心药盒<small>正在问云端</small></div>
+              <span class="d-chip blue">请稍候</span>
+            </div>
+            <div class="d-center">
+              <div class="nfc-zone live">
+                <div class="nfc-phone-shape"></div>
+              </div>
+              <h2 class="d-title">正在识别，请稍候…</h2>
+              <p class="d-sub">正在向云端核对这板药<br>请先别把药拿走</p>
+              <span class="d-meta">通常只需要 1–2 秒</span>
+            </div>
+            <div class="d-stack">
+              <p class="d-meta" style="text-align:center">网络较慢时请耐心等一下</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>明确「在等云端」，让老人知道不是手机坏了，也不是自己没贴好。</p>
+        <p><span class="k">不做</span>不用进度条、不用骨架屏（交互规范 §1）；只用 NFC 波纹表达「还在读」。</p>
+        <p><span class="k">超时</span>建议 15 秒仍无响应时，底部替换为「再试一次」+「重新贴药」，避免无限等待（现实现无显式超时 UI）。</p>
+        <p><span class="k">实现</span>对应 <code>TapScreen.kt</code> 的 <code>Resolving</code> 分支；超时需 ViewModel 增加状态。</p>
+      </div>
+    </figure>
+
+    <!-- D3 成功-有效 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D3</span>
+        <div><h3>识别成功 · 放心用</h3><p>TapState.Found · VALID</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <span class="d-chip green"><i class="d-dot"></i>已认出</span>
+              <span class="d-chip blue board">第 2 板 · 共 3 板</span>
+            </div>
+            <h2 class="d-name">阿莫西林胶囊</h2>
+            <p class="d-sub" style="font-size:22px">0.25g × 24 粒</p>
+            <p class="d-exp">有效期至 <b>2027-03</b></p>
+            <div class="d-status valid">可以放心使用</div>
+            <div class="d-tts"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span>正在为您朗读</div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">再听一遍</button>
+              <button class="d-btn ghost" type="button">再碰一盒药</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>3 秒内回答三件事：什么药、哪一板、能不能吃。</p>
+        <p><span class="k">层级</span>药名 36sp 最大；板序号做成右上蓝色 chip，与「已认出」并列，不再藏在正文里；状态块 32sp 全宽。</p>
+        <p><span class="k">朗读</span>进入页面自动 TTS 一次，波形只是「正在朗读」的视觉反馈，不承担唯一信息通道；TTS 关闭时此行收起，不影响大字。</p>
+        <p><span class="k">实现</span>对应 <code>FoundContent</code>；现「再听一遍」调用 <code>retry()</code> 会重新请求云端，建议改为本地重播缓存结果（见第 05 章）。</p>
+      </div>
+    </figure>
+
+    <!-- D4 成功-过期 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D4</span>
+        <div><h3>识别成功 · 已过期</h3><p>TapState.Found · EXPIRED</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <span class="d-chip red"><i class="d-dot"></i>已认出</span>
+              <span class="d-chip blue board">第 3 板 · 共 3 板</span>
+            </div>
+            <h2 class="d-name">布洛芬缓释胶囊</h2>
+            <p class="d-sub" style="font-size:22px">0.3g × 20 粒</p>
+            <div class="d-status expired">已过期<br>请勿服用</div>
+            <p class="d-exp" style="color:var(--expired);font-weight:800">有效期至 2025-11</p>
+            <div class="d-note red"><b>请拿给家人处理。</b>这盒药已经不能吃了，别再放回药箱。</div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">再听一遍</button>
+              <button class="d-btn ghost" type="button">再碰一盒药</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>阻止误服：过期态必须比药名更先被看见，并给出「拿给家人」的具体动作。</p>
+        <p><span class="k">文案</span>状态块用两行短句「已过期 / 请勿服用」，句末不用「哦」「呢」等弱化语气；不出现「仍可服用」类模糊表述。</p>
+        <p><span class="k">颜色</span>红块白字对比约 6.5:1；同时保留文字，不依赖颜色单独传达。</p>
+        <p><span class="k">实现</span>现 <code>StatusBlock</code> 只有一行 32sp 文案；建议增加行动建议条，并把效期改为红色加粗。</p>
+      </div>
+    </figure>
+
+    <!-- D5 未建档 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D5</span>
+        <div><h3>未建档</h3><p>TapState.NeedRegister</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-brand">安心药盒<small>读到一张新标签</small></div>
+              <span class="d-chip gray">未建档</span>
+            </div>
+            <div class="d-center">
+              <span class="d-chip blue">标签 04A1…C3</span>
+              <h2 class="d-title">这个标签<br>还没建档</h2>
+              <p class="d-sub">贴纸还没绑过药。<br>现在建档，以后碰一下就能认出它。</p>
+              <div class="d-note blue" style="width:100%">这张标签会直接当<b>第 1 板</b>，不用再贴一次。</div>
+            </div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">现在就建档</button>
+              <button class="d-btn ghost" type="button">返回待碰页</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>把「读不到药」翻译成「这张贴纸是空的」，并说明建档后能获得什么。</p>
+        <p><span class="k">衔接</span>建议先语音说「这是新药，我帮您记下来」，再进入建档；避免老人突然看到一页表单而以为按错了。</p>
+        <p><span class="k">差异</span>现 <code>MainActivity</code> 的 <code>LaunchedEffect</code> 会立刻跳转，此页几乎不可见；建议至少保留 1 次播报时长或让建档页顶部承接「已读到这张标签」。</p>
+        <p><span class="k">数据</span>UID 只显示首尾，避免老人把长串编号误当成药名。</p>
+      </div>
+    </figure>
+
+    <!-- D6 失败 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D6</span>
+        <div><h3>失败 · 网络异常</h3><p>TapState.Failed · NETWORK</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">无网络</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-brand">安心药盒<small>这次没连上云端</small></div>
+              <span class="d-chip red">未完成</span>
+            </div>
+            <div class="d-center">
+              <h2 class="d-title" style="color:var(--expired)">网络异常<br>请重试</h2>
+              <p class="d-sub">检查一下手机网络<br>再把药贴到手机背面</p>
+              <div class="d-note amber" style="width:100%">药的信息没有丢，重试就好。也可以请家人帮忙看看网络。</div>
+            </div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">再试一次</button>
+              <button class="d-btn ghost" type="button">重新贴药</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>失败也要给下一步：重试优先，重新贴药兜底。</p>
+        <p><span class="k">文案</span>大字 8–10 字以内、动词在前；不显示 HTTP 状态码、异常类名或「超时 30000ms」。</p>
+        <p><span class="k">同族状态</span>「没读到标签，请重新贴一下」（本地校验失败，不发请求）、「服务异常，请稍后重试」、「这个批号已经建档了」。</p>
+        <p><span class="k">架构</span>失败即停，不排队、不缓存、不后台补报；按钮重放同一次 UID 或重新提交。</p>
+      </div>
+    </figure>
+
+    <!-- D7 建档-确认 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D7</span>
+        <div><h3>建档 · 采集与确认</h3><p>Step.DETAILS · AI 候选</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-top-mid"><span class="d-back">‹</span><b style="font-size:22px">录入药品</b></div>
+              <span class="d-chip gray">新药</span>
+            </div>
+            <div class="d-stepbar"><b>1 确认药品</b><span class="sep">›</span><span>2 选板数</span><span class="sep">›</span><span>3 贴标签</span></div>
+            <div class="d-ai">
+              <span class="lbl">云端建议 · 请核对</span>
+              <span class="val">阿莫西林胶囊</span>
+              <span class="meta">可信度 90% · AI 只帮着填，最后您说了算</span>
+            </div>
+            <div class="d-form">
+              <div class="d-field focus">
+                <span class="fl">药品名称 <span class="d-cand">AI 90%</span></span>
+                <span class="fv">阿莫西林胶囊</span>
+              </div>
+              <div class="d-inline">
+                <div class="d-field" style="flex:1">
+                  <span class="fl">有效期至 <span class="d-cand">AI 60%</span></span>
+                  <span class="fv">2027-03</span>
+                </div>
+                <div class="d-field" style="flex:1">
+                  <span class="fl">生产日期 <span class="d-cand">AI 70%</span></span>
+                  <span class="fv">2025-03</span>
+                </div>
+              </div>
+              <p class="d-more">更多信息（批号、追溯码）▾</p>
+            </div>
+            <div class="d-inline">
+              <button class="d-btn outline" type="button">扫码录入</button>
+              <button class="d-btn outline" type="button">拍照认药</button>
+            </div>
+            <div class="d-note amber">看不清日期？可以先空着，家人以后在网页上核对。</div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">信息对了，下一步</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>让云端先起草，老人只做核对；扫 / 拍是加速器，不是必经门槛。</p>
+        <p><span class="k">层级</span>只保留药名、有效期、生产日期三个主字段；批号与追溯码收进「更多信息」，减少滚动与认知负担（现 5 个字段平铺）。</p>
+        <p><span class="k">识别中</span>扫码 / 拍照后仍停在本屏，候选卡片改为「正在向云端识别…」；501 / 503 时改为「视觉暂未开放 / AI 暂不可用，请扫码或手动」，字段仍可手填。</p>
+        <p><span class="k">可信度</span>逐字段贴「AI 90%」小标签；药名被手工改过后标签消失，表示这是人工确认值。</p>
+        <p><span class="k">安全</span>AI 永不作身份数据源；可信度再高也必须人工点「下一步」。</p>
+      </div>
+    </figure>
+
+    <!-- D8 选板数 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D8</span>
+        <div><h3>建档 · 选板数</h3><p>Step.DETAILS · 1–6 板</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-top-mid"><span class="d-back">‹</span><b style="font-size:22px">录入药品</b></div>
+              <span class="d-chip gray">新药</span>
+            </div>
+            <div class="d-stepbar"><span>1 确认药品</span><span class="sep">›</span><b>2 选板数</b><span class="sep">›</span><span>3 贴标签</span></div>
+            <div style="margin-top:8px">
+              <h2 class="d-title">这盒药有几板？</h2>
+              <p class="d-sub" style="margin-top:10px">数一数盒子里的铝板<br>点下面的数字</p>
+            </div>
+            <div class="pack-grid">
+              <button class="d-pack" type="button">1 板</button>
+              <button class="d-pack" type="button">2 板</button>
+              <button class="d-pack on" type="button">✓ 3 板</button>
+              <button class="d-pack" type="button">4 板</button>
+              <button class="d-pack" type="button">5 板</button>
+              <button class="d-pack" type="button">6 板</button>
+            </div>
+            <div class="d-note amber">先选 3 板。贴标签时哪块没贴，可以点「这块先不贴」。</div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">开始贴标签</button>
+              <button class="d-btn ghost" type="button">回去改药品信息</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>选 N（1–6），不要求老人口述或数数输入。</p>
+        <p><span class="k">规格</span>每行 3 个、每个 64dp 高、24sp 字，避免 24sp 被挤压（<code>PACK_BUTTONS_PER_ROW</code> 保持 3）。</p>
+        <p><span class="k">防误触</span>选中态用绿色 + ✓ + 加粗三重反馈；「开始贴标签」是唯一主按钮。</p>
+        <p><span class="k">实现</span>现 <code>PackCountRow</code> 点击即进入贴标签步骤，没有「下一步」缓冲；设计建议选中与确认分离，给老人反悔机会。</p>
+      </div>
+    </figure>
+
+    <!-- D9 逐板贴标签 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D9</span>
+        <div><h3>建档 · 逐板贴标签</h3><p>Step.PACK_TAGS · awaitingPackIndex</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-top-mid"><span class="d-back">‹</span><b style="font-size:22px">贴标签</b></div>
+              <span class="d-chip blue">2 / 3</span>
+            </div>
+            <div class="d-stepbar"><span>1 确认药品</span><span class="sep">›</span><span>2 选板数</span><span class="sep">›</span><b>3 贴标签</b></div>
+            <h2 class="d-title">第 2 板（共 3 板）</h2>
+            <p class="d-sub">把贴纸贴在第 2 块板上<br>再碰一下手机背面</p>
+            <div>
+              <div class="d-progress"><span>已贴 1 / 3 板</span><span>还差 2 板</span></div>
+              <div class="d-bar"><i style="width:33%"></i></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:9px">
+              <div class="d-slot done">
+                <span class="idx">1</span>
+                <span class="txt"><span class="t1">第 1 板</span><span class="t2">04A1…C3 · 已回读校验</span></span>
+                <span class="st">已贴</span>
+              </div>
+              <div class="d-slot now">
+                <span class="idx">2</span>
+                <span class="txt"><span class="t1">第 2 板</span><span class="t2">等您把标签碰一下</span></span>
+                <span class="st">现在贴</span>
+              </div>
+              <div class="d-slot">
+                <span class="idx">3</span>
+                <span class="txt"><span class="t1">第 3 板</span><span class="t2">还没贴</span></span>
+                <span class="st wait">等待</span>
+              </div>
+            </div>
+            <div class="d-stack">
+              <button class="d-btn" type="button">保存并完成</button>
+              <button class="d-btn ghost" type="button">这块先不贴</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>把「贴 + 碰」变成机械动作：当前第几板、贴到哪、成没成，一眼可见。</p>
+        <p><span class="k">反馈</span>写入成功立即把该行变绿并显示脱敏 UID；失败留在本行，红字「没写好，请再碰一次」，不前进。</p>
+        <p><span class="k">打断</span>只有此步骤响应 NFC；其余步骤忽略碰一碰，避免老人误碰打断录入。</p>
+        <p><span class="k">实现</span>现 <code>TaggingContent</code> 是纯文字列表；建议升级为板位卡片（不改 <code>EntryViewModel</code> 状态机即可渲染）。</p>
+      </div>
+    </figure>
+
+    <!-- D10 完工 -->
+    <figure class="screen-card" style="margin:0">
+      <figcaption class="screen-head">
+        <span class="no">D10</span>
+        <div><h3>建档 · 完工（待补标签）</h3><p>Step.DONE · needsTag</p></div>
+      </figcaption>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="d-statusbar"><span>9:41</span><span class="sys">NFC · 5G</span></div>
+          <div class="d-body">
+            <div class="d-top">
+              <div class="d-brand">安心药盒<small>建档完成</small></div>
+              <span class="d-chip green"><i class="d-dot"></i>已保存</span>
+            </div>
+            <div class="d-check">✓</div>
+            <h2 class="d-title">已保存</h2>
+            <p class="d-name" style="font-size:30px">阿莫西林胶囊</p>
+            <p class="d-summary">共 3 板，已贴 2 张标签</p>
+            <div class="d-note amber"><b>第 3 板还没贴标签。</b>家人在网页上会看到「待补标签」，以后补上也能碰。</div>
+            <p class="d-meta" style="text-align:center">识别记录已上传</p>
+            <div class="d-stack">
+              <button class="d-btn" type="button">继续录入下一盒</button>
+              <button class="d-btn ghost" type="button">回去碰一碰</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="d-anno">
+        <p><span class="k">任务</span>确认「药已经记下来了」，并把未完成事项说清楚，而不是报喜不报忧。</p>
+        <p><span class="k">待补标签</span>用琥珀色提示条 + 明确后果（网页可见），不使用红色恐吓；提供「回去碰一碰」作为自然出口。</p>
+        <p><span class="k">上报失败</span>识别记录失败时，此位置替换为「识别记录没上传成功」+「重试上报」按钮，不影响「已保存」结论。</p>
+        <p><span class="k">实现</span>对应 <code>DoneContent</code>；现已有待补标签文案，建议增加板数进度视觉与「已贴 / 共 N」的一致性。</p>
+      </div>
+    </figure>
+
+  </div>
+
+  <h3>状态色块规范<span class="hint">设备端四处复用：播报、日志筛选、库存、概览</span></h3>
+  <div class="status-spec">
+    <div class="status-card">
+      <div class="blk valid">可以放心使用</div>
+      <div class="meta"><b>valid</b> · 距到期 &gt; 90 天<br><span class="ratio">#1B5E20 / 白字 ≈ 7.9:1</span><br>唯一允许用肯定语气的状态。</div>
+    </div>
+    <div class="status-card">
+      <div class="blk expiring">快到期，请优先使用</div>
+      <div class="meta"><b>expiring</b> · 7–90 天<br><span class="ratio">#8A4B00 / 白字 ≈ 6.8:1</span><br>提示「优先吃」，不制造恐慌。</div>
+    </div>
+    <div class="status-card">
+      <div class="blk expired">已过期，请勿服用</div>
+      <div class="meta"><b>expired</b> · 已过期<br><span class="ratio">#B3261E / 白字 ≈ 6.5:1</span><br>必须附「拿给家人处理」的行动建议。</div>
+    </div>
+    <div class="status-card">
+      <div class="blk unknown">日期不清楚，请家人核对</div>
+      <div class="meta"><b>unknown</b> · 缺失 / 解析失败<br><span class="ratio">#5F6368 / 白字 ≈ 6.1:1</span><br>绝不含糊放行，也不假装过期。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 网页端 ============ -->
+<section class="section" id="web">
+  <div class="sec-head">
+    <div class="sec-no">02</div>
+    <div>
+      <h2>网页端 · 家属看板</h2>
+      <p>面向家属与维护者，不按适老化字号，但保持大字号、高对比与键盘可达。三页结构：概览 → 库存 → 识别记录；网页只读，不提供改设备数据的入口。</p>
+    </div>
+  </div>
+
+  <div class="stage-note">
+    <span>基准字号 <b>16px</b></span>
+    <span>表格正文 <b>15px</b></span>
+    <span>触控目标 <b>≥36px（桌面）</b></span>
+    <span>主色 <b>#1557B0</b></span>
+    <span>内容宽 <b>1120px</b></span>
+    <span>窄屏 <b>&lt; 900px 表格横向滚动</b></span>
+  </div>
+
+  <h3>W1 · 库存看板</h3>
+  <div class="browser" style="margin-top:14px">
+    <div class="browser-bar">
+      <span class="browser-dots"><i></i><i></i><i></i></span>
+      <span class="browser-url">localhost:5173/inventory</span>
+      <span class="browser-meta">安心药盒 · 网页看板</span>
+    </div>
+    <div class="w-app">
+      <div class="w-nav">
+        <div class="w-brand">安心药盒 <span class="w-family">家 · home-01</span></div>
+        <div class="w-tabs">
+          <span class="w-tab">概览</span>
+          <span class="w-tab active">库存</span>
+          <span class="w-tab">识别记录</span>
+        </div>
+        <div class="w-nav-right"><span class="w-updated">更新于 14:32</span><button class="w-btn" type="button">刷新</button></div>
+      </div>
+
+      <div class="w-page-head">
+        <div>
+          <h3 class="w-title">家庭库存</h3>
+          <p class="w-sub">按批次查看；板数来自设备上报，临期与过期优先显示。</p>
+        </div>
+      </div>
+
+      <div class="w-kpis">
+        <div class="w-kpi"><span>药品批次</span><b>12</b><i>共 30 板</i></div>
+        <div class="w-kpi warn"><span>临期</span><b>3</b><i>90 天内到期</i></div>
+        <div class="w-kpi danger"><span>过期</span><b>1</b><i>请尽快清理</i></div>
+        <div class="w-kpi"><span>可用板数</span><b>24<span class="unit">/ 30</span></b><i>6 板已用完</i></div>
+      </div>
+
+      <div class="w-filters">
+        <div class="w-chips" role="group" aria-label="按过期状态筛选">
+          <span class="w-chip on">全部 12</span>
+          <span class="w-chip">放心用 8</span>
+          <span class="w-chip">快到期 3</span>
+          <span class="w-chip">已过期 1</span>
+          <span class="w-chip">待核对 0</span>
+        </div>
+        <label class="w-toggle"><input type="checkbox"> 只看待补标签 <span class="w-count">2</span></label>
+        <div class="w-search"><span>⌕</span><input value="搜索药名或批号" readonly></div>
+        <select class="w-select" aria-label="排序"><option>按效期升序</option></select>
+      </div>
+
+      <table class="w-table">
+        <thead>
+          <tr>
+            <th style="width:28%">药品</th>
+            <th style="width:11%">批次号</th>
+            <th style="width:13%">有效期</th>
+            <th style="width:15%">板数</th>
+            <th style="width:16%">标签</th>
+            <th style="width:11%">状态</th>
+            <th style="width:6%"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="row-danger">
+            <td><b>布洛芬缓释胶囊</b><span class="w-spec">0.3g × 20 粒</span></td>
+            <td>B2308</td>
+            <td><span class="w-date-danger">2026-11</span></td>
+            <td><span class="w-packline">共 3 板 · 剩 1 板</span><span class="w-mini-bar"><i style="width:33%"></i></span></td>
+            <td>3 / 3 已贴</td>
+            <td><span class="w-badge expired">已过期</span></td>
+            <td><button class="w-icon" type="button" aria-label="展开布洛芬缓释胶囊">▾</button></td>
+          </tr>
+          <tr>
+            <td><b>盐酸氨溴索口服溶液</b><span class="w-spec">100ml</span></td>
+            <td>B2501</td>
+            <td>2027-02</td>
+            <td><span class="w-packline">共 2 板 · 剩 2 板</span><span class="w-mini-bar"><i style="width:100%"></i></span></td>
+            <td>1 / 2 已贴 <span class="w-pill amber">待补 1</span></td>
+            <td><span class="w-badge expiring">快到期</span></td>
+            <td><button class="w-icon" type="button" aria-label="展开盐酸氨溴索口服溶液">▾</button></td>
+          </tr>
+          <tr>
+            <td><b>阿莫西林胶囊</b><span class="w-spec">0.25g × 24 粒</span></td>
+            <td>B2403</td>
+            <td>2027-03</td>
+            <td><span class="w-packline">共 3 板 · 剩 3 板</span><span class="w-mini-bar"><i style="width:100%"></i></span></td>
+            <td>3 / 3 已贴</td>
+            <td><span class="w-badge valid">放心用</span></td>
+            <td><button class="w-icon" type="button" aria-label="收起阿莫西林胶囊">▴</button></td>
+          </tr>
+          <tr class="w-subrow">
+            <td colspan="7">
+              <div class="w-packs">
+                <span class="w-pack-chip"><b>第 1 板</b> 04A1…C3 · 未开封</span>
+                <span class="w-pack-chip"><b>第 2 板</b> 04B2…D5 · 已开封 2026-12-02</span>
+                <span class="w-pack-chip"><b>第 3 板</b> 04C3…E6 · 未开封</span>
+                <span class="w-pack-hint">点任一板可查看写入时间</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td><b>维生素 D 滴剂</b><span class="w-spec">400IU × 30 粒</span></td>
+            <td>—</td>
+            <td><span class="w-muted">未录入</span></td>
+            <td><span class="w-packline">共 1 板 · 剩 1 板</span><span class="w-mini-bar"><i style="width:100%"></i></span></td>
+            <td>0 / 1 已贴 <span class="w-pill amber">待补标签</span></td>
+            <td><span class="w-badge unknown">待核对</span></td>
+            <td><button class="w-icon" type="button" aria-label="展开维生素 D 滴剂">▾</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="w-table-foot"><span>共 12 个批次，当前显示 4 个（示意图）</span><span>板数口径：未用完 / 总板数</span></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>页面说明</h4>
+      <ul class="small">
+        <li><b>先给结论再给明细：</b>KPI 回答「家里药多不多、有没有过期」，表格才进入逐批次核对。</li>
+        <li><b>板数是一列而不是附注：</b>「共 3 板 · 剩 3 板」+ 进度条，一眼看出有没有吃完的板；展开行显示每块板的标签与开封状态。</li>
+        <li><b>待补标签可筛选：</b>顶部开关 + 行内琥珀标签，方便家属集中补打标签。</li>
+        <li><b>只读：</b>不提供「标记开封 / 用完」按钮；MVP 网页不改设备数据。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>数据依赖与取舍</h4>
+      <ul class="small">
+        <li>列表接口 <code>GET /medicines</code> 已给 <code>packCount / remainingPackCount / resultStatus</code>，够画 KPI 与板数。</li>
+        <li>展开行的每板标签状态需要 <code>GET /medicines/{id}</code> 懒加载；不建议列表接口一次带全。</li>
+        <li>「待补标签」数量由列表的 <code>needsTag</code> 求和；<code>/stats</code> 暂无该字段。</li>
+        <li>状态计数来自同一列表；契约只支持单一 <code>status</code> 筛选，因此 chips 上的数字是前端按全量列表统计。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>W2 · 识别记录</h3>
+  <div class="browser" style="margin-top:14px">
+    <div class="browser-bar">
+      <span class="browser-dots"><i></i><i></i><i></i></span>
+      <span class="browser-url">localhost:5173/recognitions</span>
+      <span class="browser-meta">安心药盒 · 网页看板</span>
+    </div>
+    <div class="w-app">
+      <div class="w-nav">
+        <div class="w-brand">安心药盒 <span class="w-family">家 · home-01</span></div>
+        <div class="w-tabs">
+          <span class="w-tab">概览</span>
+          <span class="w-tab">库存</span>
+          <span class="w-tab active">识别记录</span>
+        </div>
+        <div class="w-nav-right"><span class="w-updated">更新于 14:32</span><button class="w-btn" type="button">刷新</button></div>
+      </div>
+
+      <div class="w-page-head">
+        <div>
+          <h3 class="w-title">识别记录</h3>
+          <p class="w-sub">老人每次碰药都会留一条记录；按通道、设备与时间查看，异常一眼可见。</p>
+        </div>
+      </div>
+
+      <div class="w-filters">
+        <div class="w-chips" role="group" aria-label="按识别通道筛选">
+          <span class="w-chip on">全部 128</span>
+          <span class="w-chip">碰一碰 101</span>
+          <span class="w-chip">视觉 18</span>
+          <span class="w-chip">兜底 9</span>
+        </div>
+        <select class="w-select" aria-label="设备筛选"><option>全部设备</option><option>note14pro-01</option></select>
+        <select class="w-select" aria-label="时间范围"><option>近 7 天</option><option>今天</option><option>近 30 天</option></select>
+        <button class="w-btn ghost" type="button">重置</button>
+        <span class="w-none" style="margin-left:auto">筛选后共 128 条</span>
+      </div>
+
+      <table class="w-table w-log-table">
+        <thead>
+          <tr>
+            <th style="width:13%">时间</th>
+            <th style="width:11%">通道</th>
+            <th style="width:30%">药品 / 板</th>
+            <th style="width:14%">标签 UID</th>
+            <th style="width:13%">置信度</th>
+            <th style="width:10%">结果</th>
+            <th style="width:12%">设备</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="w-time"><b>12-19 14:32</b>今天</span></td>
+            <td><span class="w-mode nfc">碰一碰</span></td>
+            <td><span class="w-log-name">阿莫西林胶囊</span><span class="w-log-sub">第 2 板 · 共 3 板</span></td>
+            <td><span class="w-uid">04B2…D5</span></td>
+            <td><span class="w-none">—</span></td>
+            <td><span class="w-badge valid">放心用</span></td>
+            <td class="w-time">note14pro-01</td>
+          </tr>
+          <tr>
+            <td><span class="w-time"><b>12-19 14:30</b>今天</span></td>
+            <td><span class="w-mode nfc">碰一碰</span></td>
+            <td><span class="w-log-name">盐酸氨溴索口服溶液</span><span class="w-log-sub">第 1 板 · 共 2 板</span></td>
+            <td><span class="w-uid">04D1…A9</span></td>
+            <td><span class="w-none">—</span></td>
+            <td><span class="w-badge expiring">快到期</span></td>
+            <td class="w-time">note14pro-01</td>
+          </tr>
+          <tr>
+            <td><span class="w-time"><b>12-19 13:58</b>今天</span></td>
+            <td><span class="w-mode vision">视觉</span></td>
+            <td><span class="w-log-name">盐酸氨溴索口服溶液</span><span class="w-log-sub">视觉候选 · 人工已确认</span></td>
+            <td><span class="w-none">无标签</span></td>
+            <td>
+              <span class="w-conf"><span class="w-confbar"><i style="width:86%"></i></span><span class="w-conf-num">0.86</span></span>
+            </td>
+            <td><span class="w-badge expiring">快到期</span></td>
+            <td class="w-time">note14pro-01</td>
+          </tr>
+          <tr>
+            <td><span class="w-time"><b>12-19 13:40</b>今天</span></td>
+            <td><span class="w-mode vision">视觉</span></td>
+            <td><span class="w-log-name">维生素 D 滴剂</span><span class="w-log-sub">视觉候选 · 人工已确认</span></td>
+            <td><span class="w-none">无标签</span></td>
+            <td>
+              <span class="w-conf"><span class="w-confbar"><i style="width:54%"></i></span><span class="w-conf-num">0.54</span><span class="w-low">低置信</span></span>
+            </td>
+            <td><span class="w-badge unknown">待核对</span></td>
+            <td class="w-time">note14pro-01</td>
+          </tr>
+          <tr>
+            <td><span class="w-time"><b>12-18 20:12</b>昨天</span></td>
+            <td><span class="w-mode fallback">兜底</span></td>
+            <td><span class="w-log-name">布洛芬缓释胶囊</span><span class="w-log-sub">第 1 板 · 共 3 板</span></td>
+            <td><span class="w-none">无标签</span></td>
+            <td><span class="w-none">—</span></td>
+            <td><span class="w-badge expired">已过期</span></td>
+            <td class="w-time">note14pro-01</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="w-pager">
+        <span>共 128 条 · 每页 20 条</span>
+        <div class="w-pages" role="navigation" aria-label="分页">
+          <span class="w-page disabled">‹</span>
+          <span class="w-page on">1</span>
+          <span class="w-page">2</span>
+          <span class="w-page">3</span>
+          <span class="w-page">…</span>
+          <span class="w-page">7</span>
+          <span class="w-page">›</span>
+        </div>
+        <span>跳到 <b style="color:#3b4352">1</b> / 7 页</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>页面说明</h4>
+      <ul class="small">
+        <li><b>通道筛选用 chips 不用下拉：</b>只有三个互斥值、且是家属最常切换的维度；选中态带总数。</li>
+        <li><b>先看药，再看编号：</b>药品名 + 「第 N 板 · 共 M 板」是主信息，UID 只做审计辅助并脱敏。</li>
+        <li><b>置信度只属于视觉通道：</b>nfc / fallback 显示「—」；<code>&lt; 0.60</code> 标「低置信」，提示家属复核。</li>
+        <li><b>结果状态是第三层：</b>让家属能快速扫到「过期」与「待核对」，不用逐条读药名。</li>
+        <li><b>示例含 vision 记录：</b>仅用于验证通道筛选与置信度展示；M0 视觉通道返回 501，真实视觉记录从 M1 开始出现。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>契约与实现提示</h4>
+      <ul class="small">
+        <li>契约 §3.9 目前只返回 <code>medicineId</code> / <code>packId</code>，没有药名与板序号。设计上必须显示人话，建议后端补 <code>medicineName</code>、<code>packIndex</code>、<code>packCount</code>（先改 <code>api.md</code> 再改三端）。</li>
+        <li>通道计数可用三次带 <code>recognitionMode</code> 的请求读 <code>X-Total-Count</code>，无需新增接口。</li>
+        <li>分页参数已支持 <code>page</code>（0 起）/ <code>size</code>；「第 N 页」显示时 +1，避免家属看到第 0 页。</li>
+        <li>现实现用 <code>板 {packId}</code> 原始 UUID，是本次改动最值得优先修的一处。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>W3 · 概览统计</h3>
+  <div class="browser" style="margin-top:14px">
+    <div class="browser-bar">
+      <span class="browser-dots"><i></i><i></i><i></i></span>
+      <span class="browser-url">localhost:5173/overview</span>
+      <span class="browser-meta">安心药盒 · 网页看板</span>
+    </div>
+    <div class="w-app">
+      <div class="w-nav">
+        <div class="w-brand">安心药盒 <span class="w-family">家 · home-01</span></div>
+        <div class="w-tabs">
+          <span class="w-tab active">概览</span>
+          <span class="w-tab">库存</span>
+          <span class="w-tab">识别记录</span>
+        </div>
+        <div class="w-nav-right"><span class="w-updated">更新于 14:32</span><button class="w-btn" type="button">刷新</button></div>
+      </div>
+
+      <div class="w-page-head">
+        <div>
+          <h3 class="w-title">今天的药箱</h3>
+          <p class="w-sub">先看有没有要吃紧处理的药，再看老人今天用了没有。</p>
+        </div>
+      </div>
+
+      <div class="w-kpis w-kpi5">
+        <div class="w-kpi"><span>今日识别</span><b>37<span class="unit">次</span></b><i>碰一碰 30 · 其他 7</i></div>
+        <div class="w-kpi"><span>药品批次</span><b>12</b><i>共 30 板</i></div>
+        <div class="w-kpi warn"><span>临期</span><b>3</b><i>90 天内到期</i></div>
+        <div class="w-kpi danger"><span>过期</span><b>1</b><i>需要清理</i></div>
+        <div class="w-kpi"><span>可用板数</span><b>24<span class="unit">/ 30</span></b><i>6 板已用完</i></div>
+      </div>
+
+      <div class="w-overview-grid">
+        <div class="w-panel">
+          <h4>效期分布 <span>按 12 个批次</span></h4>
+          <div class="w-dist" role="img" aria-label="放心用 8 个、快到期 3 个、已过期 1 个、待核对 0 个">
+            <i class="seg-valid" style="width:66.7%"></i>
+            <i class="seg-expiring" style="width:25%"></i>
+            <i class="seg-expired" style="width:8.3%"></i>
+          </div>
+          <div class="w-legend">
+            <span><i style="background:var(--valid)"></i>放心用 8</span>
+            <span><i style="background:var(--expiring)"></i>快到期 3</span>
+            <span><i style="background:var(--expired)"></i>已过期 1</span>
+            <span><i style="background:var(--unknown)"></i>待核对 0</span>
+          </div>
+          <div class="w-source">来源：库存列表逐项 <code>resultStatus</code> 统计；<code>/stats</code> 的 total 用于校验。</div>
+        </div>
+
+        <div class="w-panel">
+          <h4>板的使用情况 <span>30 板</span></h4>
+          <div class="w-bigbar"><i style="width:80%"></i></div>
+          <div class="w-panel-row"><span>还能用 <b>24 板</b></span><span>已用完 <b>6 板</b></span></div>
+          <div class="w-source">来源：<code>remainingPacks / totalPacks</code>；口径 = 状态不是 <code>used_up</code> 的板。</div>
+        </div>
+
+        <div class="w-panel">
+          <h4>识别通道构成 <span>近 7 天 · 128 次</span></h4>
+          <div class="w-dist" role="img" aria-label="碰一碰 101 次、视觉 18 次、兜底 9 次">
+            <i style="width:78.9%;background:#174c8c"></i>
+            <i style="width:14.1%;background:var(--violet)"></i>
+            <i style="width:7%;background:#8a93a6"></i>
+          </div>
+          <div class="w-legend">
+            <span><i style="background:#174c8c"></i>碰一碰 101</span>
+            <span><i style="background:var(--violet)"></i>视觉 18</span>
+            <span><i style="background:#8a93a6"></i>兜底 9</span>
+          </div>
+          <div class="w-source">来源：三次 <code>GET /recognitions?recognitionMode=…</code> 读 <code>X-Total-Count</code>，无需新增接口。</div>
+        </div>
+
+        <div class="w-panel">
+          <h4>要处理的事 <span>3 项</span></h4>
+          <ul class="w-rec-list">
+            <li><span class="w-badge expired">过期</span><span class="grow">布洛芬缓释胶囊 · 2026-11 到期</span><span class="w-none">去库存</span></li>
+            <li><span class="w-pill amber">待补标签</span><span class="grow">盐酸氨溴索 · 第 2 板；维生素 D · 第 1 板</span><span class="w-none">去库存</span></li>
+            <li><span class="w-badge unknown">待核对</span><span class="grow">维生素 D 滴剂 · 未录入有效期</span><span class="w-none">去库存</span></li>
+          </ul>
+          <div class="w-source">来源：库存列表的 <code>needsTag</code> 与 <code>resultStatus</code> 前端汇总。</div>
+        </div>
+      </div>
+
+      <div class="w-panel" style="margin-top:14px">
+        <h4>最近识别 <span>最近 5 条</span></h4>
+        <ul class="w-rec-list">
+          <li><span class="w-time" style="min-width:88px"><b>14:32</b></span><span class="w-mode nfc">碰一碰</span><span class="grow">阿莫西林胶囊 · 第 2 板 / 共 3 板</span><span class="w-badge valid">放心用</span></li>
+          <li><span class="w-time" style="min-width:88px"><b>14:30</b></span><span class="w-mode nfc">碰一碰</span><span class="grow">盐酸氨溴索口服溶液 · 第 1 板 / 共 2 板</span><span class="w-badge expiring">快到期</span></li>
+          <li><span class="w-time" style="min-width:88px"><b>13:58</b></span><span class="w-mode vision">视觉</span><span class="grow">盐酸氨溴索口服溶液 · 置信度 0.86</span><span class="w-badge expiring">快到期</span></li>
+          <li><span class="w-time" style="min-width:88px"><b>13:40</b></span><span class="w-mode vision">视觉</span><span class="grow">维生素 D 滴剂 · 置信度 0.54</span><span class="w-badge unknown">待核对</span></li>
+          <li><span class="w-time" style="min-width:88px"><b>昨天 20:12</b></span><span class="w-mode fallback">兜底</span><span class="grow">布洛芬缓释胶囊 · 第 1 板 / 共 3 板</span><span class="w-badge expired">已过期</span></li>
+        </ul>
+        <div class="w-source">来源：<code>GET /recognitions?page=0&amp;size=5</code>；同样依赖药名与板序号字段（见 W2）。</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>W4 · 空态、加载态与失败态</h3>
+  <div class="state-grid">
+    <div class="state-card dashed">
+      <span class="tag">S1 · LOADING</span>
+      <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h4>正在加载家庭药箱…</h4>
+      <p>保留页头与筛选位置，只有数据区显示骨架；避免整页空白让家属以为系统坏了。</p>
+    </div>
+
+    <div class="state-card">
+      <span class="tag">S2 · EMPTY</span>
+      <span class="ico">＋</span>
+      <h4>还没有药品</h4>
+      <p>这台药箱还没录过药。让家人拿一盒药，在手机背面碰一下，或从「录入药品」开始建档。</p>
+      <div class="actions"><button class="w-btn" type="button">刷新数据</button><button class="w-btn ghost" type="button">查看录入指引</button></div>
+    </div>
+
+    <div class="state-card dashed">
+      <span class="tag">S3 · EMPTY FILTER</span>
+      <span class="ico">⌕</span>
+      <h4>没有符合条件的药品</h4>
+      <p>当前筛选：仅看「快到期」+ 待补标签。换个条件可能就有了。</p>
+      <div class="actions"><button class="w-btn ghost" type="button">清除筛选</button></div>
+    </div>
+
+    <div class="state-card dashed">
+      <span class="tag">S4 · EMPTY LOG</span>
+      <span class="ico">◷</span>
+      <h4>还没有识别记录</h4>
+      <p>老人每碰一次药，这里会出现一条记录。也可以先检查设备是否已联网、NFC 是否开启。</p>
+      <div class="actions"><button class="w-btn ghost" type="button">刷新</button></div>
+    </div>
+
+    <div class="state-card err" role="alert">
+      <span class="tag">S5 · ERROR</span>
+      <span class="ico">!</span>
+      <h4>数据没加载出来</h4>
+      <p>网络或服务暂时不可用，页面其他部分仍可查看。上次成功加载：今天 14:20。</p>
+      <div class="actions"><button class="w-btn" type="button">重试</button><button class="w-btn ghost" type="button">查看设备状态</button></div>
+    </div>
+
+    <div class="state-card">
+      <span class="tag">S6 · PARTIAL</span>
+      <span class="ico">◐</span>
+      <h4>库存正常，识别记录失败</h4>
+      <p>分区独立报错：KPI 与库存保留，只让失败的区块显示提示与重试，不用一个错误盖住整页。</p>
+      <div class="actions"><button class="w-btn ghost" type="button">只重试记录</button></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>状态设计原则</h4>
+      <ul class="small">
+        <li><b>空态不是错误：</b>「还没有数据」用中性插画与下一步指引；只有请求失败才用红色与 <code>role="alert"</code>。</li>
+        <li><b>筛选空态要能回头：</b>直接给「清除筛选」，并复述当前条件，避免家属以为数据丢了。</li>
+        <li><b>局部失败优于整页失败：</b>库存、日志、统计各自独立请求，失败只影响自己的区块。</li>
+        <li><b>加载不抢占注意力：</b>骨架屏只出现在数据区，按钮进入禁用态并显示「正在刷新」。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>文案口径</h4>
+      <ul class="small">
+        <li>失败标题 6–10 字：「数据没加载出来」「识别记录没加载出来」。</li>
+        <li>说明里给事实与下一步，不贴堆栈、不显示 <code>500</code> 或 <code>Failed to fetch</code>。</li>
+        <li>重试按钮保持原位，点击后原地显示加载态，不整页刷新。</li>
+        <li>设备端与网页端使用同一套状态词：放心用 / 快到期 / 已过期 / 待核对。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 状态流转 ============ -->
+<section class="section" id="flow">
+  <div class="sec-head">
+    <div class="sec-no">03</div>
+    <div>
+      <h2>状态流转</h2>
+      <p>三张图分别对应认药、建档与网页加载。虚线节点是异常或外部触发，实线是用户可预期的推进。</p>
+    </div>
+  </div>
+
+  <div class="flow-grid">
+    <div class="flow-card">
+      <h4>认药流 · 一碰两自动分流</h4>
+      <div class="flow">
+        <span class="node start">待碰 Idle</span>
+        <span class="arrow">→</span>
+        <span class="node ghost">碰标签</span>
+        <span class="arrow">→</span>
+        <span class="node">识别中 Resolving</span>
+        <span class="arrow">→</span>
+        <span class="node ok">已建档 Found</span>
+        <span class="arrow">→</span>
+        <span class="node">上报 nfc 记录</span>
+      </div>
+      <div class="branch">
+        <div class="line"><b>未建档 404</b><span class="arrow">→</span><span class="node warn">未建档 NeedRegister</span><span class="arrow">→</span><span class="node">建档（复用第 1 板）</span></div>
+        <div class="line"><b>网络 / 服务失败</b><span class="arrow">→</span><span class="node bad">失败 Failed</span><span class="arrow">→</span><span class="node ghost">再试一次 / 重新贴药</span></div>
+        <div class="line"><b>标签读不出</b><span class="arrow">→</span><span class="node bad">失败（本地）</span><span class="arrow">→</span><span class="node ghost">重新贴一下，不发请求</span></div>
+        <div class="line"><b>上报失败</b><span class="arrow">→</span><span class="node warn">副行提示</span><span class="arrow">→</span><span class="node ghost">重试上传（不排队）</span></div>
+      </div>
+    </div>
+
+    <div class="flow-card">
+      <h4>建档流 · 一次采集，逐板贴标签</h4>
+      <div class="flow">
+        <span class="node start">确认药品</span>
+        <span class="arrow">→</span>
+        <span class="node">选板数 1–6</span>
+        <span class="arrow">→</span>
+        <span class="node">逐板贴标签</span>
+        <span class="arrow">→</span>
+        <span class="node">保存中</span>
+        <span class="arrow">→</span>
+        <span class="node ok">完工</span>
+      </div>
+      <div class="branch">
+        <div class="line"><b>未建档带入</b><span class="arrow">→</span><span class="node">第 1 板已就绪</span><span class="arrow">→</span><span class="node ghost">只需填药名 / 效期</span></div>
+        <div class="line"><b>扫码 / 拍照</b><span class="arrow">→</span><span class="node">云端候选</span><span class="arrow">→</span><span class="node ghost">预填 + 可信度，仍须人工核对</span></div>
+        <div class="line"><b>这块先不贴</b><span class="arrow">→</span><span class="node warn">needsTag</span><span class="arrow">→</span><span class="node ghost">完工页与网页显示「待补标签」</span></div>
+        <div class="line"><b>保存失败</b><span class="arrow">→</span><span class="node bad">留在当前步骤</span><span class="arrow">→</span><span class="node ghost">大字提示 + 重试，不产生半成品</span></div>
+      </div>
+    </div>
+
+    <div class="flow-card">
+      <h4>网页流 · 加载、筛选与分页</h4>
+      <div class="flow">
+        <span class="node start">进入页面</span>
+        <span class="arrow">→</span>
+        <span class="node">加载</span>
+        <span class="arrow">→</span>
+        <span class="node ok">有数据</span>
+        <span class="arrow">→</span>
+        <span class="node">筛选 / 翻页</span>
+        <span class="arrow">→</span>
+        <span class="node">重新加载</span>
+      </div>
+      <div class="branch">
+        <div class="line"><b>空数据</b><span class="arrow">→</span><span class="node ghost">空态 + 下一步指引</span></div>
+        <div class="line"><b>筛选无结果</b><span class="arrow">→</span><span class="node ghost">空态 + 清除筛选</span></div>
+        <div class="line"><b>请求失败</b><span class="arrow">→</span><span class="node bad">局部错误卡</span><span class="arrow">→</span><span class="node ghost">重试，保留页头与筛选</span></div>
+        <div class="line"><b>翻页越界</b><span class="arrow">→</span><span class="node ghost">空数组，不留 404；分页回到有效页</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 适老化与可访问性 ============ -->
+<section class="section" id="a11y">
+  <div class="sec-head">
+    <div class="sec-no">04</div>
+    <div>
+      <h2>适老化与可访问性</h2>
+      <p>设备端按「看不清、听不清、手不稳、不会用智能机」四类真实约束验收；网页端按 WCAG 2.1 AA 与键盘可用性验收。</p>
+    </div>
+  </div>
+
+  <h3>设备端验收口径</h3>
+  <table class="spec-table">
+    <thead><tr><th style="width:16%">维度</th><th style="width:30%">设计要求</th><th>验收方式</th></tr></thead>
+    <tbody>
+      <tr><td><b>字号</b></td><td>正文 / 按钮 / 输入值 ≥ 24sp；页面标题、状态块 32sp；药名 36sp。仅字段标签、UID、时间、可信度等元信息允许 16–20sp。</td><td>系统字体放大到 200% 时，主流程文字不截断、不重叠；按钮高度随内容增长。</td></tr>
+      <tr><td><b>触点</b></td><td>所有可点区域 ≥ 64dp；相邻按钮间距 ≥ 12dp；主按钮全宽、固定底部。</td><td>单手拇指可点；戴手套 / 指甲长也能命中；误触率测试。</td></tr>
+      <tr><td><b>对比度</b></td><td>正文 ≥ 4.5:1；大字与状态块 ≥ 3:1。现有四个状态色白字均 ≥ 6:1。</td><td>强光下实机查看；用取色工具复核，不靠肉眼。</td></tr>
+      <tr><td><b>色彩之外</b></td><td>状态必须「文字 + 色块」；过期写「请勿服用」；不只用红点 / 绿点。</td><td>灰度截图仍能区分四个状态。</td></tr>
+      <tr><td><b>朗读</b></td><td>TTS 开启时，识别成功自动朗读一次（药名 / 板序号 / 效期 / 状态）；「再听一遍」本地重播，不重新请求云端。</td><td>媒体音量下可听清；打断后重播正常；静音或关闭 TTS 时仍有大字。</td></tr>
+      <tr><td><b>操作</b></td><td>不依赖滑动、长按、双击；每屏一个主任务；关键动作二次确认或可返回。</td><td>只使用单指点击可完成录入与识别全流程。</td></tr>
+      <tr><td><b>错误</b></td><td>大字 6–10 字、动词开头；给至少一个可行动按钮；不显示错误码 / 异常类名。</td><td>断网、服务 5xx、标签冲突三类逐一走查。</td></tr>
+      <tr><td><b>节奏</b></td><td>识别中不自动跳页；未建档的自动跳转前先播报；不做倒计时强迫选择。</td><td>老人能复述「现在在做什么、下一步点哪里」。</td></tr>
+      <tr><td><b>屏幕阅读器</b></td><td>状态变化用 live region 播报；按钮有明确文案（避免「确定」「继续」孤立出现）；装饰图形不进入焦点。</td><td>TalkBack 走查待碰 → 成功 → 建档 → 完工。</td></tr>
+      <tr><td><b>动效</b></td><td>波纹 / 波形仅作辅助；尊重系统「移除动画」设置；无闪烁超过 3 次/秒。</td><td>开启减少动效后，信息不丢失。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>网页端验收口径</h3>
+  <table class="spec-table">
+    <thead><tr><th style="width:16%">维度</th><th style="width:30%">设计要求</th><th>验收方式</th></tr></thead>
+    <tbody>
+      <tr><td><b>字号与对比</b></td><td>基准 16px，表格 ≥ 14.5px；辅助元信息 ≥ 11px 且对比 ≥ 4.5:1；替换现有 <code>#b8860b</code> 于浅底的小字用法。</td><td>axe / Lighthouse 对比度检查为 0 违规。</td></tr>
+      <tr><td><b>键盘</b></td><td>Tab 顺序符合视觉顺序；筛选 chips、分页、展开行均可用键盘操作；焦点环 3px、清晰可见。</td><td>只用键盘完成「筛选通道 → 翻页 → 展开批次」。</td></tr>
+      <tr><td><b>语义</b></td><td>表格有 caption / scope；排序表头带 <code>aria-sort</code>；分页当前页带 <code>aria-current</code>；错误 <code>role="alert"</code>。</td><td>屏幕阅读器能读出列名与状态。</td></tr>
+      <tr><td><b>触控目标</b></td><td>主要按钮 ≥ 40px 高；表格展开与分页 ≥ 36px；触屏设备建议 ≥ 44×44px。</td><td>触屏笔记本与平板可点；相邻目标不贴边。</td></tr>
+      <tr><td><b>加载与空态</b></td><td>骨架带 <code>aria-busy</code>；空态与错误文案可被朗读；重试后焦点回到数据区标题。</td><td>断网后重试，焦点不丢失。</td></tr>
+      <tr><td><b>响应式</b></td><td>≥ 1200px 三列 KPI；900–1200px 两列；&lt; 900px 表格横向滚动，筛选条换行。</td><td>1366 笔记本、iPad 竖屏、手机三档截图。</td></tr>
+      <tr><td><b>动效</b></td><td>骨架微光、行展开 150–200ms；<code>prefers-reduced-motion</code> 下关闭。</td><td>系统开启减少动效后无闪动。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="checklist">
+    <div class="check"><b><span class="ok">✓</span>老人能独立完成</b><span>碰一下 → 听到药名与「能不能吃」；不需要找按钮、不需要滑动。</span></div>
+    <div class="check"><b><span class="ok">✓</span>看不清也能用</b><span>关键结论 32sp + 高对比色块；灰度下仍可区分四种状态。</span></div>
+    <div class="check"><b><span class="ok">✓</span>网络失败不卡死</b><span>每个失败态都有 ≥64dp 的重试按钮，且明确说明「药的信息没丢」。</span></div>
+    <div class="check"><b><span class="ok">✓</span>家属能快速定位问题</b><span>库存按过期优先级排序；日志可按通道筛选并标出低置信。</span></div>
+  </div>
+</section>
+
+<!-- ============ 5 差异 ============ -->
+<section class="section" id="diff">
+  <div class="sec-head">
+    <div class="sec-no">05</div>
+    <div>
+      <h2>与现有实现的差异</h2>
+      <p>对照 <code>TapScreen.kt</code>、<code>EntryScreen.kt</code>、<code>RecognitionViewModel.kt</code>、<code>InventoryDashboard.tsx</code>、<code>DeviceLogTimeline.tsx</code> 逐项列出。设计稿不改代码，仅给出迁移优先级。</p>
+    </div>
+  </div>
+
+  <h3>设备端<span class="hint">按「先修体验硬伤，再补视觉」排序</span></h3>
+  <table class="spec-table">
+    <thead><tr><th style="width:15%">位置</th><th style="width:25%">现有实现</th><th style="width:27%">设计稿</th><th style="width:23%">建议与影响</th><th style="width:10%">优先级</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>成功页 · 板序号</b><br><code>TapScreen.kt</code></td>
+        <td>「第 N 板（共 M 板）」是 24sp 正文的一行，和效期、提示语混在一起。</td>
+        <td>右上蓝色 chip「第 2 板 · 共 3 板」，与「已认出」并列；药名 36sp 独占一行。</td>
+        <td>只改布局，不动状态机；老人最容易漏掉「这是第几板」，收益高。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>过期态</b><br><code>StatusBlock</code></td>
+        <td>红色块「已过期，请勿服用」，但没有下一步；药名仍最大。</td>
+        <td>状态块两行加粗，附「请拿给家人处理」红色提示条；效期转红加粗。</td>
+        <td>降低误服风险；需在 <code>FoundContent</code> 增加条件渲染。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>再听一遍</b><br><code>RecognitionViewModel.retry()</code></td>
+        <td>按钮调用 <code>retry()</code>，用同一 UID 重新请求 <code>/resolve</code>，弱网会再次失败，甚至重复上报。</td>
+        <td>本地重播已拿到的结果（TTS），不发起网络请求；网络重试另有独立按钮。</td>
+        <td>需要在 ViewModel 暴露 <code>speakLastResult()</code> 或让 UI 持有结果；行为变更，建议同步补测试。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>未建档承接</b><br><code>MainActivity</code></td>
+        <td><code>LaunchedEffect</code> 收到 <code>NeedRegister</code> 立刻跳到建档页，D5 几乎不可见。</td>
+        <td>保留一个可感知的承接态，先播报「这是新药」，再进入表单；或在建档页顶部承接「已读到这张标签」。</td>
+        <td>涉及导航节奏；最小改动是在 <code>EntryScreen</code> 顶部保留 <code>hint</code> 并加语音提示。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>识别中超时</b><br><code>TapState.Resolving</code></td>
+        <td>只有「正在识别，请稍候…」，没有超时出口；网络一直不返回时页面静止。</td>
+        <td>15 秒后出现「再试一次 / 重新贴药」，并保留当前 UID 供重放。</td>
+        <td>需 ViewModel 增加超时状态；Web 层已有超时配置的话只需 UI 映射。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>建档表单</b><br><code>EntryScreen.kt</code></td>
+        <td>5 个 64dp 输入框平铺 + 顶部扫码/拍照 + 底部「先入库，稍后贴标签」，一屏很长且主次不清。</td>
+        <td>显式 3 步；只保留药名、有效期、生产日期；批号 / 追溯码收进「更多信息」；采集按钮降为次级并排在字段下方。</td>
+        <td>纯 Compose 重排，字段仍绑定同一 UiState；建议保留「更多信息」默认展开一次给家人填写。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>AI 候选</b><br><code>aiNotice</code></td>
+        <td>候选信息只有一行文本，可信度是百分比字符串；没有逐字段来源。</td>
+        <td>候选卡片 + 字段级「AI 90%」标签；药名被手工修改后标签消失。</td>
+        <td><code>MedicineCandidate</code> 已带各字段置信度，可直接映射；需补一个「已人工修改」状态。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>选板数</b><br><code>PackCountRow</code></td>
+        <td>点数字直接进入贴标签，没有确认缓冲；选中态只靠底色。</td>
+        <td>选中态三重反馈（绿色 + ✓ + 加粗），并给「开始贴标签」主按钮。</td>
+        <td>需把 <code>startTagging</code> 从点击数字改为点击主按钮触发，状态机不变。</td>
+        <td><span class="sev low">低</span></td>
+      </tr>
+      <tr>
+        <td><b>逐板贴标签</b><br><code>TaggingContent</code></td>
+        <td>纯文字列表「第 N 板：还没贴 / UID」，没有当前板高亮与逐板完成反馈。</td>
+        <td>板位卡片 + 当前板虚线高亮 + 已贴绿色 + 进度条；UID 脱敏。</td>
+        <td>只改渲染，<code>writtenUids / awaitingPackIndex</code> 已足够；建议补写入成功的 TTS 序号播报。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>完工页</b><br><code>DoneContent</code></td>
+        <td>已有「共 N 板，已贴 M 张」与待补标签文案，但缺少未完成事项的视觉权重。</td>
+        <td>琥珀提示条明确「第 3 板还没贴」+ 网页可见；上报状态独立成行。</td>
+        <td>纯视觉；建议加「现在补第 3 板」入口（需 ViewModel 支持回到 PACK_TAGS）。</td>
+        <td><span class="sev low">低</span></td>
+      </tr>
+      <tr>
+        <td><b>NFC 关闭</b><br>待碰页</td>
+        <td>无提示；NFC 未开启时老人会一直贴药却毫无反应。</td>
+        <td>待碰页顶部 chip 显示「NFC 已开启 / 未开启」，未开启时给开启指引。</td>
+        <td>新增系统状态读取与文案；属于可用性硬伤，建议 M0 内补。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>网页端</h3>
+  <table class="spec-table">
+    <thead><tr><th style="width:15%">位置</th><th style="width:25%">现有实现</th><th style="width:27%">设计稿</th><th style="width:23%">建议与影响</th><th style="width:10%">优先级</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>库存结构</b><br><code>InventoryDashboard.tsx</code></td>
+        <td>仅一张表格 + 单行概览文本；无 KPI、无搜索、无待补标签筛选、无展开明细。</td>
+        <td>KPI 卡 + 状态 chips + 待补标签开关 + 搜索 + 可展开批次行（每板标签 / 开封状态）。</td>
+        <td>展开行需按需请求 <code>GET /medicines/{id}</code>；其余用现有列表字段即可。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>错误处理</b><br><code>InventoryDashboard</code></td>
+        <td><code>if (error) return &lt;div&gt;加载失败…</code>，整页只剩一行红字，页头与筛选全部消失。</td>
+        <td>保留页头 / 筛选，数据区显示错误卡 + 重试 + 上次成功时间。</td>
+        <td>纯前端重构；同时消除「整页白屏」的误解。</td>
+        <td><span class="sev high">高</span></td>
+      </tr>
+      <tr>
+        <td><b>日志 · 板信息</b><br><code>DeviceLogTimeline.tsx</code></td>
+        <td>显示 <code>板 {packId}</code> 的原始 UUID，家属无法理解。</td>
+        <td>药品名 + 「第 2 板 · 共 3 板」；UID 脱敏展示。</td>
+        <td><b>契约阻塞：</b><code>/recognitions</code> 未返回药名与板序号。建议先改 <code>api.md</code> 再补 DTO。</td>
+        <td><span class="sev block">阻塞</span></td>
+      </tr>
+      <tr>
+        <td><b>日志 · 筛选</b><br><code>DeviceLogTimeline</code></td>
+        <td>只有识别通道下拉；无设备、时间、状态筛选；无每页条数。</td>
+        <td>通道 chips + 设备 / 时间筛选 + 分页条（总数、页码、每页 20）。</td>
+        <td><code>deviceId / from / to / page / size</code> 契约已支持，可直接做。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>日志 · 置信度</b><br><code>DeviceLogTimeline</code></td>
+        <td>仅当有值时显示 <code>置信 0.86</code> 文本，无阈值语义、无视觉比例。</td>
+        <td>置信度条 + 数值；<code>&lt; 0.60</code> 标「低置信」；nfc / fallback 显示「—」。</td>
+        <td>纯前端；建议低置信与「待核对」状态联动提示。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>概览统计</b><br>现有页面</td>
+        <td>库存页顶部一行「总计 / 临期 / 过期 / 板数」，无独立概览与趋势。</td>
+        <td>独立概览：5 张 KPI、效期分布、板使用率、通道构成、待处理事项、最近识别。</td>
+        <td>通道构成用 3 次 <code>X-Total-Count</code>；待处理由列表推导；无需改契约。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>加载 / 空态</b><br>现有页面</td>
+        <td>首屏与筛选期间无加载反馈；空表只有「暂无药品数据」一行，未区分筛选无结果。</td>
+        <td>骨架屏、四种空态、两种失败态，均有明确下一步。</td>
+        <td>纯前端；建议把请求状态统一成 <code>idle / loading / success / empty / error</code>。</td>
+        <td><span class="sev mid">中</span></td>
+      </tr>
+      <tr>
+        <td><b>对比度</b><br><code>styles.css</code></td>
+        <td><code>.overview .warn</code> 用 <code>#b8860b</code> 配 16px 浅底，约 3.2:1，未达 AA。</td>
+        <td>统一用 <code>#8A4B00</code> 深棕；badge 用浅底深字，正文 ≥ 4.5:1。</td>
+        <td>改 CSS 变量即可；同时统一设备端与网页端的状态色。</td>
+        <td><span class="sev low">低</span></td>
+      </tr>
+      <tr>
+        <td><b>只读边界</b><br>网页全局</td>
+        <td>当前无写操作，符合 MVP 只读。</td>
+        <td>不新增「标记开封 / 用完」按钮；板状态只在展开行展示。</td>
+        <td>避免为了展示能力而提前引入权限与误操作风险。</td>
+        <td><span class="sev low">低</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout warn" style="margin-top:16px">
+    <b>口径提醒：</b><code>docs/contracts/api.md</code> 是 v2 三层模型，产品文档是 v3.5；本稿按「批次 / 板 / 标签」三层设计，不引入 <code>nfcUid</code> 一对一旧模型。若后续要补日志药名等字段，必须先改契约，再改 server / device / web。
+  </div>
+</section>
+
+<!-- ============ 6 依赖与待确认 ============ -->
+<section class="section" id="deps">
+  <div class="sec-head">
+    <div class="sec-no">06</div>
+    <div>
+      <h2>实现依赖与待确认</h2>
+      <p>以下不是设计稿的空白，而是落地前需要产品 / 后端确认的接口与行为。按「是否阻塞本稿」分级。</p>
+    </div>
+  </div>
+
+  <table class="spec-table">
+    <thead><tr><th style="width:5%">#</th><th style="width:24%">依赖项</th><th style="width:20%">涉及位置</th><th style="width:10%">是否阻塞</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td>识别日志显示药名与板序号</td>
+        <td><code>GET /recognitions</code> 响应</td>
+        <td><span class="sev block">阻塞 W2</span></td>
+        <td>后端补 <code>medicineName</code> / <code>packIndex</code> / <code>packCount</code>；先改 <code>docs/contracts/api.md</code>。过渡方案是前端按 <code>medicineId</code> 去重查详情，但有 N+1 与权限问题。</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>库存展开行的每板标签状态</td>
+        <td><code>GET /medicines/{id}</code></td>
+        <td><span class="sev mid">不阻塞</span></td>
+        <td>按行懒加载详情；缓存本次会话结果；列表接口保持轻量。</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>「待补标签」全局数量</td>
+        <td><code>/stats</code> 或库存列表</td>
+        <td><span class="sev mid">不阻塞</span></td>
+        <td>MVP 由库存列表 <code>needsTag</code> 计数；数据量增大后再评估给 <code>/stats</code> 加字段。</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>识别记录按结果状态筛选</td>
+        <td><code>GET /recognitions</code></td>
+        <td><span class="sev mid">不阻塞</span></td>
+        <td>契约当前不支持 <code>resultStatus</code> 参数，本稿不提供该筛选项，只展示状态；需要时再扩展，不预留空参数。</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>「再听一遍」本地重播</td>
+        <td><code>RecognitionViewModel</code></td>
+        <td><span class="sev high">需改行为</span></td>
+        <td>缓存最近一次 <code>RecognitionResult</code>，按钮只触发 TTS；网络重试单独给按钮，避免重复请求与重复上报。</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td>识别超时出口</td>
+        <td><code>TapState.Resolving</code></td>
+        <td><span class="sev high">需改状态</span></td>
+        <td>建议 15 秒进入「网络较慢」子态，保留 UID 与重试入口；也可依赖 OkHttp 超时后映射为 <code>Failed</code>。</td>
+      </tr>
+      <tr>
+        <td>7</td>
+        <td>未建档承接节奏</td>
+        <td><code>MainActivity</code> 导航</td>
+        <td><span class="sev mid">待产品确认</span></td>
+        <td>两种方案：A. 保留 1.2 秒承接页并播报；B. 直接进建档，但顶部常驻「已读到这张标签，第 1 板用它」。建议 B，少一次跳转。</td>
+      </tr>
+      <tr>
+        <td>8</td>
+        <td>视觉通道的可用性说明</td>
+        <td>网页筛选、设备拍照入口</td>
+        <td><span class="sev mid">待确认</span></td>
+        <td>本版 <code>mode=vision</code> 返回 501。网页可展示 vision 记录（历史/M1），但设备端拍照失败必须明确「视觉暂未开放，请扫码或手动」。不设计可点击的假视觉流程。</td>
+      </tr>
+      <tr>
+        <td>9</td>
+        <td>「今天识别次数」</td>
+        <td><code>GET /recognitions?from=…</code></td>
+        <td><span class="sev low">不阻塞</span></td>
+        <td>用当天 0 点作为 <code>from</code>，读 <code>X-Total-Count</code>；注意时区按 Asia/Shanghai。</td>
+      </tr>
+      <tr>
+        <td>10</td>
+        <td>板数上限与补板</td>
+        <td><code>WritePackTags.MAX_PACKS = 6</code></td>
+        <td><span class="sev low">已一致</span></td>
+        <td>设计按 1–6 出图；网页暂不提供补板入口（只读），后续若做需先确认 <code>POST /packs</code> 的产品流程。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout info" style="margin-top:16px">
+    <b>需要产品拍板的 3 个问题：</b>① 未建档是「停留承接」还是「直接进表单」；② 日志药名由后端补字段，还是网页按 ID 聚合；③ 视觉通道在 M0 网页是否显示筛选入口（建议显示但标注「M1 能力」）。这三点会直接影响前端信息架构与接口改动量。
+  </div>
+</section>
+
+<!-- ============ 7 设计决策 ============ -->
+<section class="section" id="decisions">
+  <div class="sec-head">
+    <div class="sec-no">07</div>
+    <div>
+      <h2>设计决策记录</h2>
+      <p>记录「为什么这样画」，避免下一轮评审重复讨论。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="decision">
+      <span class="q">Q1</span>
+      <div><b>为什么设备端不做底部导航 / 首页双入口？</b><p>老人的高频任务是「碰一下」，不是「浏览功能」。双入口会把识别变成一次选择题；把建档降为角落次级按钮，主路径保持零点击。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q2</span>
+      <div><b>为什么板序号要提到 chip，而不是留在正文？</b><p>药名回答「是什么」，板序号回答「吃哪一块」。多板家庭里两块板外观完全一样，板序号是区分信息，必须在 3 秒内可读；但不能盖过药名与状态，所以用 chip 而不是大标题。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q3</span>
+      <div><b>为什么建档要拆成 3 步而不是一页长表单？</b><p>一页 5 个输入框 + 板数 + 两个采集按钮，老人需要滚动很久，且不知道「填到哪算完」。拆步后每屏只有一个问题：信息对不对、几板、贴哪块。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q4</span>
+      <div><b>为什么板数用 3 列按钮，不用数字键盘？</b><p>键盘要求老人理解「输入数量」并多一次确认；1–6 是有限集合，直接给 6 个大按钮，选中即见。每行 3 个是保证 24sp 不被挤压的下限。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q5</span>
+      <div><b>为什么网页用表格而不是卡片流？</b><p>家属的核心动作是「对比效期与板数」，表格的列对齐更易扫读；卡片适合单条详情。窄屏再降级为卡片，不牺牲桌面效率。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q6</span>
+      <div><b>为什么日志通道用 chips，而设备/时间用下拉？</b><p>通道只有三个互斥值且切换频繁，chips 一次展示全部选项与数量；设备与时间是长列表，下拉更省空间。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q7</span>
+      <div><b>为什么失败只替换数据区，不整页报错？</b><p>家属看到整页红字会以为「整个系统挂了」。保留页头、筛选与 KPI，能传递「只是这块没加载出来」，重试成本也更低。</p></div>
+    </div>
+    <div class="decision">
+      <span class="q">Q8</span>
+      <div><b>为什么把「置信度」做成条而不是纯数字？</b><p>0.54 与 0.86 对非技术家属没有直觉；条长度给相对感，低置信标签给行动建议。nfc 记录没有置信度，显示「—」而不是 0。</p></div>
+    </div>
+  </div>
+
+  <footer>
+    <b>交付说明：</b>本文件为静态 UI/UX 设计稿，路径 <code>prototype/meditag-ui-design-v1.html</code>；未修改 <code>device/</code>、<code>web/</code> 现有实现，未修改 <code>docs/contracts/api.md</code>，未执行 push。<br>
+    数据与文案为设计示意（家庭 home-01、设备 note14pro-01、示例药品）；实际字段以契约与后台返回为准。<br>
+    依据：<code>docs/智能药盒_产品规划文档.md</code> v3.5、<code>docs/contracts/api.md</code> v2、<code>docs/交互规范.md</code>、<code>device/presentation</code>、<code>web/src</code>。 · 2026-12-19
+  </footer>
+</section>
+
+</main>
+</body>
+</html>
