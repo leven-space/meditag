@@ -3,7 +3,9 @@ package com.meditag.app.di
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
+import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicineBatch
+import com.meditag.domain.usecase.ReportRecognition
 import com.meditag.domain.usecase.ResolveByUid
 import com.meditag.domain.usecase.WritePackTags
 import dagger.Module
@@ -45,4 +47,14 @@ object UseCaseModule {
         repository: MedicineRepository,
         confirmCandidate: ConfirmCandidate,
     ): RegisterMedicineBatch = RegisterMedicineBatch(repository, confirmCandidate)
+
+    @Provides
+    @ViewModelScoped
+    fun provideRecognizeMedicine(repository: MedicineRepository): RecognizeMedicine =
+        RecognizeMedicine(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideReportRecognition(repository: MedicineRepository): ReportRecognition =
+        ReportRecognition(repository)
 }

@@ -2,14 +2,21 @@ package com.meditag.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meditag.domain.model.DeviceIdentity
 import com.meditag.domain.model.IdentitySource
 import com.meditag.domain.model.MedicineBatch
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.model.RecognitionMode
+import com.meditag.domain.model.RecognitionReport
 import com.meditag.domain.model.TagUid
+import com.meditag.domain.model.TraceCode
 import com.meditag.domain.repository.FailureKind
 import com.meditag.domain.repository.MedicineRepositoryException
+import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.PackTagWriteStep
+import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicineBatch
+import com.meditag.domain.usecase.ReportRecognition
 import com.meditag.domain.usecase.TagWriteFailure
 import com.meditag.domain.usecase.WritePackTags
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,20 +24,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 /**
  * 多板录入状态机（UDF，契约 §3.1 / 原型 v2 §3.6.2）：
  * 填一次药名与效期 → 选板数 N → 逐板「贴+碰」写 N 个 UID（各自回读）→ 一次事务上报。
- * AI/扫码候选只预填并显示可信度，必须人工确认才落库；失败大字提示重试，不做本地待报队列。
+ * 扫码/拍照只用来向云端要候选并预填，必须人工确认才落库；
+ * 入库成功后按来源上报识别记录（碰一碰 / 视觉 / 兜底），上报失败只提示重试，不写本地待报队列。
  */
 @HiltViewModel
 class EntryViewModel @Inject constructor(
     private val registerBatch: RegisterMedicineBatch,
     private val writePackTags: WritePackTags,
+    private val recognizeMedicine: RecognizeMedicine,
+    private val reportRecognition: ReportRecognition,
+    private val calculateExpiry: CalculateExpiryStatus,
+    private val deviceIdentity: DeviceIdentity,
 ) : ViewModel() {
 
     enum class Step { DETAILS, PACK_TAGS, SAVING, DONE }
+
+    /** 识别记录上报状态：失败不影响建档结果，只在大字页给「重试上报」。 */
+    enum class ReportState { NONE, REPORTING, REPORTED, FAILED }
 
     data class UiState(
         val step: Step = Step.DETAILS,
@@ -38,9 +54,14 @@ class EntryViewModel @Inject constructor(
         val productionDate: String = "",
         val expiryDate: String = "",
         val batchNo: String = "",
+        /** 扫码得到的追溯码（只由扫码填写，可手改）。 */
+        val traceCode: String = "",
         /** 药名是否由 AI 候选预填（仍须人工确认）。 */
         val nameFromAi: Boolean = false,
+        /** 候选/降级提示：AI 建议了什么、或为什么没能拿到候选。 */
         val aiNotice: String? = null,
+        /** 正在向云端要候选（扫码/拍照后）。 */
+        val recognizing: Boolean = false,
         val packCount: Int = 1,
         /** 逐板标签 UID，下标 = 板序号 - 1；null 表示该板还没写到标签。 */
         val writtenUids: List<String?> = listOf(null),
@@ -51,6 +72,9 @@ class EntryViewModel @Inject constructor(
         val saving: Boolean = false,
         val saved: MedicineBatch? = null,
         val error: String? = null,
+        val reportState: ReportState = ReportState.NONE,
+        /** 识别记录上报失败的说明（大字页副行）。 */
+        val reportError: String? = null,
     ) {
         fun uidOf(packIndex: Int): String? = writtenUids.getOrNull(packIndex - 1)
 
@@ -65,21 +89,83 @@ class EntryViewModel @Inject constructor(
     private var cursor: Int = NOT_STARTED
     private var identitySource: IdentitySource = IdentitySource.MANUAL
 
+    /** 最近一次 AI 候选（仅内存，用于上报置信度与判断通道）。 */
+    private var lastCandidate: MedicineCandidate? = null
+
+    /** 待上报 / 上报失败的识别记录，供「重试上报」原样重发。 */
+    private var lastReport: RecognitionReport? = null
+
     fun onNameChange(value: String) = update { copy(name = value, nameFromAi = false, error = null) }
     fun onProductionDateChange(value: String) = update { copy(productionDate = value, error = null) }
     fun onExpiryDateChange(value: String) = update { copy(expiryDate = value, error = null) }
     fun onBatchNoChange(value: String) = update { copy(batchNo = value, error = null) }
+    fun onTraceCodeChange(value: String) = update { copy(traceCode = value, error = null) }
+
+    /**
+     * 扫码结果接入建档流程（T3.4）：先落追溯码，再实时请求云端候选；
+     * 云端不可用时保留追溯码并降级提示，老人仍可手动填写。
+     */
+    fun onCodeScanned(raw: String) {
+        val code = TraceCode.fromScan(raw)
+        if (code == null) {
+            update { copy(error = "没读到码，请重新扫一次") }
+            return
+        }
+        identitySource = IdentitySource.SCAN
+        update {
+            copy(
+                traceCode = code,
+                recognizing = true,
+                aiNotice = "扫到码：$code，正在向云端核对药品信息…",
+                error = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                applyCandidate(recognizeMedicine.byCode(code))
+            } catch (e: MedicineRepositoryException) {
+                update { copy(recognizing = false, aiNotice = aiFailureNotice(e)) }
+            } catch (_: Exception) {
+                update { copy(recognizing = false, aiNotice = "网络异常，候选没拿到，请手动填写") }
+            }
+        }
+    }
+
+    /** 拍照认药（契约 §3.11 `mode=vision`）：本版服务端预留，失败要有明确降级提示。 */
+    fun onPhotoCaptured(jpeg: ByteArray) {
+        if (jpeg.isEmpty()) return
+        update { copy(recognizing = true, aiNotice = "照片已拍好，正在向云端识别…", error = null) }
+        viewModelScope.launch {
+            try {
+                val candidate = recognizeMedicine.byPhoto(jpeg)
+                identitySource = IdentitySource.VISION_CANDIDATE
+                applyCandidate(candidate)
+            } catch (e: MedicineRepositoryException) {
+                update { copy(recognizing = false, aiNotice = aiFailureNotice(e)) }
+            } catch (_: Exception) {
+                update { copy(recognizing = false, aiNotice = "网络异常，候选没拿到，请手动填写") }
+            }
+        }
+    }
+
+    /** 用户放弃扫码/拍照，清掉「正在识别」状态。 */
+    fun onRecognizeCancelled() = update { copy(recognizing = false, aiNotice = null) }
 
     /** AI/扫码候选只做预填 + 展示可信度，仍需人工确认；AI 不作药品身份数据源。 */
-    fun applyCandidate(candidate: MedicineCandidate) = update {
-        copy(
-            name = candidate.name ?: name,
-            nameFromAi = !candidate.name.isNullOrBlank(),
-            productionDate = candidate.productionDate ?: productionDate,
-            expiryDate = candidate.expiryDate ?: expiryDate,
-            aiNotice = candidateNotice(candidate),
-            error = null,
-        )
+    fun applyCandidate(candidate: MedicineCandidate) {
+        lastCandidate = candidate
+        update {
+            copy(
+                name = candidate.name ?: name,
+                nameFromAi = !candidate.name.isNullOrBlank(),
+                productionDate = candidate.productionDate ?: productionDate,
+                expiryDate = candidate.expiryDate ?: expiryDate,
+                traceCode = candidate.traceCode ?: traceCode,
+                aiNotice = candidateNotice(candidate),
+                recognizing = false,
+                error = null,
+            )
+        }
     }
 
     /**
@@ -189,17 +275,19 @@ class EntryViewModel @Inject constructor(
 
         _uiState.value = s.copy(step = Step.SAVING, saving = true, error = null)
         viewModelScope.launch {
-            _uiState.value = try {
+            val next = try {
                 val saved = registerBatch(
-                    candidate = MedicineCandidate(),
+                    candidate = lastCandidate ?: MedicineCandidate(),
                     confirmedName = s.name,
                     confirmedBatchNo = s.batchNo,
                     confirmedProductionDate = s.productionDate,
                     confirmedExpiryDate = s.expiryDate,
+                    confirmedTraceCode = s.traceCode,
                     identitySource = identitySource,
                     tagUids = tagUids,
                 )
                 _uiState.value.copy(step = Step.DONE, saving = false, saved = saved)
+                    .also { lastReport = buildReport(saved, it) }
             } catch (e: MedicineRepositoryException) {
                 _uiState.value.copy(step = s.step, saving = false, error = saveFailureMessage(e))
             } catch (e: IllegalArgumentException) {
@@ -207,13 +295,67 @@ class EntryViewModel @Inject constructor(
             } catch (_: Exception) {
                 _uiState.value.copy(step = s.step, saving = false, error = "网络异常，请重试")
             }
+            _uiState.value = next
+            // 建档成功后才上报识别记录；失败只提示重试，不阻塞「已保存」的结果
+            if (next.step == Step.DONE) sendReport()
         }
+    }
+
+    /** 大字「重试上报」：把失败的那条记录原样再发一次。 */
+    fun retryReport() {
+        if (lastReport == null) return
+        if (_uiState.value.reportState == ReportState.REPORTING) return
+        viewModelScope.launch { sendReport() }
+    }
+
+    private suspend fun sendReport() {
+        val report = lastReport ?: return
+        update { copy(reportState = ReportState.REPORTING, reportError = null) }
+        try {
+            reportRecognition(report)
+            update { copy(reportState = ReportState.REPORTED, reportError = null) }
+        } catch (e: MedicineRepositoryException) {
+            update {
+                copy(
+                    reportState = ReportState.FAILED,
+                    reportError = when (e.kind) {
+                        FailureKind.NETWORK -> "识别记录没上传成功（网络异常），可重试"
+                        else -> "识别记录没上传成功，可重试"
+                    },
+                )
+            }
+        } catch (_: Exception) {
+            update { copy(reportState = ReportState.FAILED, reportError = "识别记录没上传成功，可重试") }
+        }
+    }
+
+    private fun buildReport(saved: MedicineBatch, state: UiState): RecognitionReport {
+        val visionApplied = lastCandidate?.fromVision == true
+        val mode = when {
+            identitySource == IdentitySource.NFC -> RecognitionMode.NFC
+            visionApplied -> RecognitionMode.VISION
+            else -> RecognitionMode.FALLBACK
+        }
+        return RecognitionReport(
+            id = UUID.randomUUID().toString(),
+            medicineId = saved.medicine.id,
+            packId = saved.packs.firstOrNull()?.id,
+            nfcUid = state.writtenUids.firstOrNull { it != null }.takeIf { mode == RecognitionMode.NFC },
+            recognitionMode = mode,
+            confidence = lastCandidate?.nameConfidence?.toDouble()
+                ?.takeIf { mode == RecognitionMode.VISION && it > 0.0 },
+            resultStatus = calculateExpiry(saved.medicine.expiryDate),
+            deviceId = deviceIdentity.value,
+            timestampEpoch = System.currentTimeMillis() / 1000,
+        )
     }
 
     /** 继续录入下一盒（保留当前页面，清空字段）。 */
     fun reset() {
         cursor = NOT_STARTED
         identitySource = IdentitySource.MANUAL
+        lastCandidate = null
+        lastReport = null
         _uiState.value = UiState()
     }
 
@@ -247,8 +389,16 @@ class EntryViewModel @Inject constructor(
         else -> e.message ?: "保存失败，请重试"
     }
 
+    /** 云端 AI 失败时的降级文案：明确告诉老人接下来能做什么，而不是只报错。 */
+    private fun aiFailureNotice(e: MedicineRepositoryException): String = when (e.kind) {
+        FailureKind.NOT_IMPLEMENTED -> "视觉识别暂未开放，请用扫码或手动录入"
+        FailureKind.AI_UNAVAILABLE -> "云端 AI 暂时不可用，请用扫码或手动录入"
+        FailureKind.NETWORK -> "网络异常，候选没拿到，请重试或手动填写"
+        else -> e.message ?: "候选没拿到，请手动填写"
+    }
+
     private fun candidateNotice(candidate: MedicineCandidate): String? {
-        val name = candidate.name ?: return null
+        val name = candidate.name ?: return "云端没认出药名，请手动填写"
         return "AI 建议药名「$name」，可信度 ${candidate.nameConfidencePercent()}%，请核对后再入库"
     }
 

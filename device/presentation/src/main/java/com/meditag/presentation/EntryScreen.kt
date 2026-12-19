@@ -28,9 +28,15 @@ import com.meditag.presentation.theme.ElderlySizes
 /**
  * 多板录入页（适老化：单页单任务、24sp+ 字号、64dp+ 触点）。
  * 填一次药名/效期 → 选板数 → 逐板「贴+碰」写 UID（回读校验）→ 一次事务上报。
+ * 扫码/拍照仅用于向云端要候选并预填，必须人工核对确认；入库后自动上报识别记录。
  */
 @Composable
-fun EntryScreen(viewModel: EntryViewModel, onBackToTap: () -> Unit) {
+fun EntryScreen(
+    viewModel: EntryViewModel,
+    onBackToTap: () -> Unit,
+    onScan: () -> Unit = {},
+    onPhoto: () -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
@@ -42,7 +48,7 @@ fun EntryScreen(viewModel: EntryViewModel, onBackToTap: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
     ) {
         when (state.step) {
-            Step.DETAILS -> DetailsContent(state, viewModel)
+            Step.DETAILS -> DetailsContent(state, viewModel, onScan, onPhoto)
             Step.PACK_TAGS -> TaggingContent(state, viewModel)
             Step.SAVING -> Text("正在保存，请稍候…", fontSize = ElderlySizes.TitleText)
             Step.DONE -> DoneContent(state, viewModel, onBackToTap)
@@ -55,12 +61,33 @@ fun EntryScreen(viewModel: EntryViewModel, onBackToTap: () -> Unit) {
 }
 
 @Composable
-private fun DetailsContent(state: EntryViewModel.UiState, viewModel: EntryViewModel) {
+private fun DetailsContent(
+    state: EntryViewModel.UiState,
+    viewModel: EntryViewModel,
+    onScan: () -> Unit,
+    onPhoto: () -> Unit,
+) {
     Text("录入药品", fontSize = ElderlySizes.TitleText, fontWeight = FontWeight.Bold)
 
     state.aiNotice?.let {
         Text(it, fontSize = ElderlySizes.BodyText, fontWeight = FontWeight.Bold)
     }
+    if (state.recognizing) {
+        Text("正在向云端识别，请稍候…", fontSize = ElderlySizes.BodyText)
+    }
+
+    // 扫码/拍照只是「让云端先填个草稿」，下面每一项都要老人自己核对
+    Button(
+        onClick = onScan,
+        enabled = !state.recognizing,
+        modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+    ) { Text("扫码录入", fontSize = ElderlySizes.BodyText) }
+    Button(
+        onClick = onPhoto,
+        enabled = !state.recognizing,
+        modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+        colors = ButtonDefaults.buttonColors(containerColor = ElderlyColors2.Unknown),
+    ) { Text("拍照认药", fontSize = ElderlySizes.BodyText) }
 
     OutlinedTextField(
         value = state.name,
@@ -90,6 +117,14 @@ private fun DetailsContent(state: EntryViewModel.UiState, viewModel: EntryViewMo
         value = state.batchNo,
         onValueChange = viewModel::onBatchNoChange,
         label = { Text("批号（可不填）", fontSize = ElderlySizes.BodyText) },
+        textStyle = TextStyle(fontSize = ElderlySizes.BodyText),
+        modifier = Modifier.fillMaxWidth().height(ElderlySizes.FieldHeight),
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = state.traceCode,
+        onValueChange = viewModel::onTraceCodeChange,
+        label = { Text("追溯码（扫码自动填）", fontSize = ElderlySizes.BodyText) },
         textStyle = TextStyle(fontSize = ElderlySizes.BodyText),
         modifier = Modifier.fillMaxWidth().height(ElderlySizes.FieldHeight),
         singleLine = true,
@@ -192,6 +227,24 @@ private fun DoneContent(
     )
     if (saved != null && saved.medicine.needsTag) {
         Text("还有板没贴标签，家人可在网页上看到「待补标签」", fontSize = ElderlySizes.BodyText)
+    }
+    // 识别记录上报：只是日志，失败不影响已经入库的药，给一个「重试上报」即可
+    when (state.reportState) {
+        EntryViewModel.ReportState.REPORTING -> Text("正在上传本次识别记录…", fontSize = ElderlySizes.BodyText)
+        EntryViewModel.ReportState.REPORTED -> Text("本次识别记录已上传", fontSize = ElderlySizes.BodyText)
+        EntryViewModel.ReportState.FAILED -> {
+            Text(
+                state.reportError ?: "识别记录没上传成功",
+                color = ElderlyColors2.Expiring,
+                fontSize = ElderlySizes.BodyText,
+            )
+            Button(
+                onClick = viewModel::retryReport,
+                modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                colors = ButtonDefaults.buttonColors(containerColor = ElderlyColors2.Expiring),
+            ) { Text("重试上报", fontSize = ElderlySizes.BodyText) }
+        }
+        EntryViewModel.ReportState.NONE -> Unit
     }
     Button(
         onClick = viewModel::reset,

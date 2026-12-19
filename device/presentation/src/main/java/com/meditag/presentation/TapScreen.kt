@@ -35,6 +35,7 @@ fun TapScreen(
     TapContent(
         state = state,
         onRetry = viewModel::retry,
+        onRetryReport = viewModel::retryReport,
         onReset = viewModel::resetToIdle,
         onStartEntry = onStartEntry,
     )
@@ -44,6 +45,7 @@ fun TapScreen(
 private fun TapContent(
     state: TapState,
     onRetry: () -> Unit,
+    onRetryReport: () -> Unit,
     onReset: () -> Unit,
     onStartEntry: (uid: String?) -> Unit,
 ) {
@@ -57,7 +59,7 @@ private fun TapContent(
 
             is TapState.Resolving -> Text("正在识别，请稍候…", fontSize = ElderlySizes.TitleText)
 
-            is TapState.Found -> FoundContent(state, onRetry)
+            is TapState.Found -> FoundContent(state, onRetry, onRetryReport)
 
             is TapState.NeedRegister -> {
                 Text("这个标签还没建档", fontSize = ElderlySizes.TitleText, fontWeight = FontWeight.Bold)
@@ -91,7 +93,7 @@ private fun IdleContent(onStartEntry: (uid: String?) -> Unit) {
 }
 
 @Composable
-private fun FoundContent(state: TapState.Found, onRetry: () -> Unit) {
+private fun FoundContent(state: TapState.Found, onRetry: () -> Unit, onRetryReport: () -> Unit) {
     val result = state.result
     Text("这是：${result.medicine.name}", fontSize = ElderlySizes.TitleText, fontWeight = FontWeight.Bold)
     Text("有效期至：${result.medicine.expiryDate ?: "不清楚"}", fontSize = ElderlySizes.BodyText)
@@ -102,6 +104,19 @@ private fun FoundContent(state: TapState.Found, onRetry: () -> Unit) {
     )
     StatusBlock(result.status)
     Text("再碰一下，或者按下面的按钮重复听", fontSize = ElderlySizes.BodyText)
+    // 识别记录上报失败只是副行提示，不影响已经播报的药名与效期
+    if (state.reportState == RecognitionViewModel.ReportState.FAILED) {
+        Text(
+            "这次记录没上传成功，可点下面按钮重试",
+            color = ElderlyColors2.Expiring,
+            fontSize = ElderlySizes.BodyText,
+        )
+        Button(
+            onClick = onRetryReport,
+            modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+            colors = ButtonDefaults.buttonColors(containerColor = ElderlyColors2.Expiring),
+        ) { Text("重试上传记录", fontSize = ElderlySizes.BodyText) }
+    }
     Button(
         onClick = onRetry,
         modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),

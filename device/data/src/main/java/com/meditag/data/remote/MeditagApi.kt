@@ -1,22 +1,34 @@
 package com.meditag.data.remote
 
+import com.meditag.data.BuildConfig
 import com.meditag.domain.model.IdentitySource
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineBatch
+import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicinePack
 import com.meditag.domain.model.NfcTag
 import com.meditag.domain.model.PackStatus
+import com.meditag.domain.model.RecognitionReport
 import com.meditag.domain.model.ResolvedTag
 import com.meditag.domain.model.TagWriteStatus
 import kotlinx.serialization.Serializable
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Query
 
-/** 联调基址：真机需替换为后台所在局域网 IP；后续改为环境变量/BuildConfig 注入。 */
+/**
+ * 联调配置：全部来自构建配置，源码里不出现任何地址与 Token 常量。
+ * 基址取 gradle property `meditag.apiBaseUrl` 或环境变量 `MEDITAG_API_BASE_URL`，缺省为局域网默认地址；
+ * Token 取 `meditag.apiToken` / `MEDITAG_API_TOKEN`，为空表示内网未启用鉴权。
+ */
 object ApiConfig {
-    const val BASE_URL = "http://192.168.1.100:8080/"
+    val BASE_URL: String = BuildConfig.API_BASE_URL.trimEnd('/') + "/"
+    val API_TOKEN: String = BuildConfig.API_TOKEN
 }
 
 /**
@@ -36,6 +48,22 @@ interface MeditagApi {
     /** 识别记录上报（契约 §3.8）。 */
     @POST("api/v1/recognitions")
     suspend fun reportRecognition(@Body log: RecognitionDto): RecognitionDto
+
+    /** 扫码码数据 → 云端 AI 候选（契约 §3.11，`mode=label`）。 */
+    @Multipart
+    @POST("api/v1/ai/recognize")
+    suspend fun recognizeByCode(
+        @Query("mode") mode: String,
+        @Part("code") code: RequestBody,
+    ): AiRecognizeResponseDto
+
+    /** 拍照 → 云端视觉候选（契约 §3.11，`mode=vision`，本版服务端 501）。 */
+    @Multipart
+    @POST("api/v1/ai/recognize")
+    suspend fun recognizeByPhoto(
+        @Query("mode") mode: String,
+        @Part image: MultipartBody.Part,
+    ): AiRecognizeResponseDto
 }
 
 /** 药品批次传输模型，字段与后端 Jackson camelCase 契约一致（契约 §1.1）。 */
@@ -133,18 +161,32 @@ data class MedicineDetailResponseDto(
     val packs: List<PackWithTagDto> = emptyList(),
 )
 
-/** 识别记录上报（契约 §3.8）。 */
+/** 识别记录上报（契约 §3.8）。nfcUid/confidence/timestampEpoch 为空时不序列化。 */
 @Serializable
 data class RecognitionDto(
     val id: String,
     val medicineId: String,
     val packId: String? = null,
-    val nfcUid: String,
+    val nfcUid: String? = null,
     val recognitionMode: String = "nfc",
     val confidence: Double? = null,
     val resultStatus: String,
     val deviceId: String,
-    val timestampEpoch: Long,
+    val timestampEpoch: Long? = null,
+)
+
+/** `/ai/recognize` 响应中的单字段候选（契约 §3.11）：value + confidence。 */
+@Serializable
+data class AiCandidateFieldDto(
+    val value: String? = null,
+    val confidence: Double? = null,
+)
+
+/** `/ai/recognize` 响应（契约 §3.11）：候选字段集合，必须人工确认后才落库。 */
+@Serializable
+data class AiRecognizeResponseDto(
+    val fields: Map<String, AiCandidateFieldDto> = emptyMap(),
+    val source: String? = null,
 )
 
 /** 结构化错误（契约 §4）：用于区分「重复批号 / 标签被占用 / 未建档」等分支。 */
@@ -233,3 +275,36 @@ fun Medicine.toRequest(packs: List<MedicinePack>, tags: List<NfcTag>): MedicineR
         },
     )
 }
+
+/** 云端候选响应 → 领域候选：缺失字段留 null，置信度转 0..1 的 Float 供大字页展示。 */
+fun AiRecognizeResponseDto.toCandidate(): MedicineCandidate {
+    fun field(key: String): AiCandidateFieldDto? = fields[key]?.takeIf { !it.value.isNullOrBlank() }
+    fun confidenceOf(key: String): Float = field(key)?.confidence?.toFloat()?.coerceIn(0f, 1f) ?: 0f
+    return MedicineCandidate(
+        name = field("name")?.value,
+        nameConfidence = confidenceOf("name"),
+        spec = field("spec")?.value,
+        specConfidence = confidenceOf("spec"),
+        producer = field("producer")?.value,
+        producerConfidence = confidenceOf("producer"),
+        productionDate = field("productionDate")?.value,
+        productionDateConfidence = confidenceOf("productionDate"),
+        expiryDate = field("expiryDate")?.value,
+        expiryDateConfidence = confidenceOf("expiryDate"),
+        traceCode = field("traceCode")?.value,
+        source = source,
+    )
+}
+
+/** 领域识别记录 → 上报请求体（契约 §3.8）。 */
+fun RecognitionReport.toDto() = RecognitionDto(
+    id = id,
+    medicineId = medicineId,
+    packId = packId,
+    nfcUid = nfcUid,
+    recognitionMode = recognitionMode.wire,
+    confidence = confidence,
+    resultStatus = resultStatus.wire,
+    deviceId = deviceId,
+    timestampEpoch = timestampEpoch,
+)

@@ -1,9 +1,12 @@
 package com.meditag.domain.repository
 
+import com.meditag.domain.model.AiRecognizeMode
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineBatch
+import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicinePack
 import com.meditag.domain.model.NfcTag
+import com.meditag.domain.model.RecognitionReport
 import com.meditag.domain.model.ResolvedTag
 
 /**
@@ -23,6 +26,18 @@ interface MedicineRepository {
         packs: List<MedicinePack>,
         tags: List<NfcTag>,
     ): MedicineBatch
+
+    /**
+     * 扫码 → 云端 AI 候选（契约 §3.11 `?mode=label`），只返回候选字段，必须人工确认后才落库。
+     * 服务端 AI 不可用抛 [FailureKind.AI_UNAVAILABLE]，模式未开放抛 [FailureKind.NOT_IMPLEMENTED]。
+     */
+    suspend fun recognizeByCode(code: String, mode: AiRecognizeMode = AiRecognizeMode.LABEL): MedicineCandidate
+
+    /** 拍照 → 云端视觉候选（契约 §3.11 `?mode=vision`），只给药名/厂家/规格，不产出效期。 */
+    suspend fun recognizeByPhoto(jpeg: ByteArray, mode: AiRecognizeMode = AiRecognizeMode.VISION): MedicineCandidate
+
+    /** 上报一条识别记录（契约 §3.8）；失败抛异常由页面提示重试，不落本地队列。 */
+    suspend fun reportRecognition(report: RecognitionReport): Unit
 }
 
 /** 失败分类：决定页面提示文案与「重试 / 转建档 / 追加板」的动作。 */
@@ -41,6 +56,12 @@ enum class FailureKind {
 
     /** 标签已被其他药品占用（409），需人工核对。 */
     UID_ALREADY_BOUND,
+
+    /** 云端 AI 不可用（503 AI_KEY_NOT_CONFIGURED 等），页面降级提示「改用扫码或手动录入」。 */
+    AI_UNAVAILABLE,
+
+    /** 该识别模式尚未开放（501 NOT_IMPLEMENTED，本版视觉通道预留）。 */
+    NOT_IMPLEMENTED,
 }
 
 /** 云端访问失败（网络异常/服务端错误），上层据此显示「网络异常，请重试」。 */
