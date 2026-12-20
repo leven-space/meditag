@@ -45,7 +45,7 @@ import com.meditag.presentation.theme.ElderlyColors
 @Composable
 fun RecognitionScreen(
     viewModel: RecognitionViewModel,
-    currentTagUid: () -> String?,
+    currentTagContent: () -> String?,
     onBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -58,7 +58,7 @@ fun RecognitionScreen(
 
             state.error != null -> ErrorCard(
                 message = state.error.orEmpty(),
-                onRetry = { currentTagUid()?.let(viewModel::retry) },
+                onRetry = { currentTagContent()?.let(viewModel::retry) },
             )
 
             state.medicineName != null -> ResultContent(

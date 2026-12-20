@@ -25,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -286,6 +289,8 @@ private fun OverlayPill(text: String) {
 
 @Composable
 private fun AiCaptureCard(state: EntryViewModel.UiState, viewModel: EntryViewModel) {
+    var showCodeDialog by remember { mutableStateOf(false) }
+
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(18.dp),
@@ -359,6 +364,26 @@ private fun AiCaptureCard(state: EntryViewModel.UiState, viewModel: EntryViewMod
                 onClick = viewModel::startCapture,
                 glyph = HealthGlyph.Camera,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (!state.recognizing) {
+            HealthPillButton(
+                text = "有包装条码？直接识别",
+                onClick = { showCodeDialog = true },
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (showCodeDialog) {
+            BarcodeInputDialog(
+                onDismiss = { showCodeDialog = false },
+                onConfirm = { code ->
+                    showCodeDialog = false
+                    viewModel.recognizeByCode(code)
+                },
             )
         }
 

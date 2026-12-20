@@ -1,20 +1,12 @@
 package com.meditag.data.di
 
 import com.meditag.data.auth.DeviceAuthInterceptor
-import com.meditag.data.auth.DeviceAuthRepositoryImpl
 import com.meditag.data.config.BaseUrlInterceptor
 import com.meditag.data.config.ServerConfigStore
 import com.meditag.data.remote.ApiConfig
 import com.meditag.data.remote.MeditagApi
 import com.meditag.data.remote.SpeechApi
-import com.meditag.data.repository.AiRecognitionRepositoryImpl
-import com.meditag.data.repository.MedicineRepositoryImpl
-import com.meditag.data.repository.SpeechRepositoryImpl
 import com.meditag.domain.config.ServerConfigRepository
-import com.meditag.domain.repository.AiRecognitionRepository
-import com.meditag.domain.repository.DeviceAuthRepository
-import com.meditag.domain.repository.MedicineRepository
-import com.meditag.domain.repository.SpeechRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -28,7 +20,11 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Named
 import javax.inject.Singleton
 
-/** 网络与仓储依赖装配。绑定领域接口到云端实现，供 ViewModel 注入。 */
+/**
+ * 网络基础件（保留给后续切回云端模式）：
+ * 单机模式下仓储绑定在 [StandaloneModule]；这里只提供 OkHttp/Retrofit/JSON 等基础依赖，
+ * 以及旧配对页仍在使用的 [ServerConfigRepository]。不再绑定任何云端仓储。
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -62,7 +58,7 @@ object NetworkModule {
         .addInterceptor(authInterceptor)
         .build()
 
-    /** 长耗时 client：复用拦截器，仅放宽超时，供语音与后续 AI 识别使用。 */
+    /** 长耗时 client：复用拦截器，仅放宽超时，供云端语音与 AI 识别使用。 */
     @Provides
     @Singleton
     @Named("ai")
@@ -108,21 +104,5 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideMedicineRepository(impl: MedicineRepositoryImpl): MedicineRepository = impl
-
-    @Provides
-    @Singleton
-    fun provideDeviceAuthRepository(impl: DeviceAuthRepositoryImpl): DeviceAuthRepository = impl
-
-    @Provides
-    @Singleton
-    fun provideSpeechRepository(impl: SpeechRepositoryImpl): SpeechRepository = impl
-
-    @Provides
-    @Singleton
     fun provideServerConfigRepository(impl: ServerConfigStore): ServerConfigRepository = impl
-
-    @Provides
-    @Singleton
-    fun provideAiRecognitionRepository(impl: AiRecognitionRepositoryImpl): AiRecognitionRepository = impl
 }

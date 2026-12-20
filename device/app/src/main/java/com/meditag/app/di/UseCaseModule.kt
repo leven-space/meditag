@@ -9,6 +9,7 @@ import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
 import com.meditag.domain.usecase.GetMedicineForRecognition
 import com.meditag.domain.usecase.PairDevice
+import com.meditag.domain.usecase.ReadTaggedMedicine
 import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
 import dagger.Module
@@ -63,4 +64,11 @@ object UseCaseModule {
     @ViewModelScoped
     fun provideRecognizeMedicine(repository: AiRecognitionRepository): RecognizeMedicine =
         RecognizeMedicine(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideReadTaggedMedicine(
+        repository: MedicineRepository,
+        calculateExpiry: CalculateExpiryStatus,
+    ): ReadTaggedMedicine = ReadTaggedMedicine(repository, calculateExpiry)
 }

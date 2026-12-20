@@ -3,6 +3,7 @@ package com.meditag.data.repository
 import com.meditag.data.remote.AiRecognitionDto
 import com.meditag.data.remote.MeditagApi
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DeviceNotBoundException
@@ -24,13 +25,13 @@ class AiRecognitionRepositoryImpl @Inject constructor(
     @Named("ai") private val api: MeditagApi,
 ) : AiRecognitionRepository {
 
-    override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate {
-        if (images.isEmpty()) throw AiRecognitionException("请先拍摄药盒照片")
-        val parts = images.mapIndexed { index, bytes ->
+    override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate {
+        if (photos.isEmpty()) throw AiRecognitionException("请先拍摄药盒照片")
+        val parts = photos.mapIndexed { index, photo ->
             MultipartBody.Part.createFormData(
                 "images",
                 "photo_$index.jpg",
-                bytes.toRequestBody(JPEG_MEDIA_TYPE),
+                photo.bytes.toRequestBody(JPEG_MEDIA_TYPE),
             )
         }
         return call { api.recognize(images = parts, code = null) }

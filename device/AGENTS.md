@@ -7,22 +7,27 @@
 app → presentation → domain ← data → app
 domain：纯 Kotlin，绝不依赖 Android / 框架
 ```
-- `domain/`：模型 + UseCase（含 `CalculateExpiryStatus` 过期计算，纯 JVM 可单测）。
-- `data/`：NFC 读写、扫码采集、Retrofit 实时 API。
+- `domain/`：模型 + UseCase（`CalculateExpiryStatus`、`RecognizeMedicine`、`ReadTaggedMedicine`）+ 纯逻辑（`ai/RecognitionPrompt` 提示词 v3、响应解析、`nfc/NfcMedicinePayload` 标签载荷、`config/AiSettings` 规范化），纯 JVM 可单测。
+- `data/`：设备端单机实现——直连 OpenAI 兼容多模态模型（`DirectAiRecognitionRepository`）、ZXing 照片条码解码、加密 AI 配置（`AiSettingsStore`）、本地药品档案（JSON 文件）、NFC 读写（`NfcTagWriter`）。云端 Retrofit 实现保留但默认不装配。
 - `presentation/`：Compose 适老化主题 + ViewModel（UDF + 不可变 State）。
-- `app/`：MainActivity + Manifest + 导航装配。
+- `app/`：MainActivity + Manifest + 导航装配 + 系统 TTS。
 
 ## 铁律
-- **云端优先**：标签只写自身 UID，碰一碰走 `GET /api/v1/resolve?uid=` 实时反查（uid → pack → medicine）；**不做离线全量、不做待报队列、不做断网补报**。失败明确提示重试。
+- **当前阶段：单机模式（不依赖后台）**，详见 `docs/设备端单机模式_直连AI与NFC.md`。
+  - AI 识别：设备直连 OpenAI 兼容接口（Key 仅存本机 `EncryptedSharedPreferences`，绝不硬编码、不回显、不写日志）；界面只给候选，**人工确认才入库**；低置信度（<0.5）不预填。
+  - 标签：写入**自包含载荷**（`NfcMedicinePayload`，JSON：v/n/p/e/t），写完必须回读校验；读取时载荷优先、历史 UID 走本地档案反查；播报走系统 TTS。
+  - 档案：本地 JSON 文件持久化，不做后台同步、不做待报队列/断网补报；失败明确提示重试。
+- **切回云端模式**（后续）：把 `StandaloneModule` / `NetworkModule` 的仓储绑定换回云端实现；云端模式仍遵循「标签只写 UID + `GET /api/v1/resolve?uid=` 实时反查」，不做离线全量。
 - 过期判断口径与后台一致（`valid/expiring/expired/unknown`），解析失败 `unknown` 绝不放行；关键逻辑必须有单测。
 - 适老化：字号 ≥24sp、按钮 ≥64dp，尺寸/字号走 `ElderlyTheme` 常量，不写魔法数字。
 - 依赖版本统一在 `gradle/libs.versions.toml`，模块 build 用 `libs.*` 别名。
 
 ## 环境提醒
-- 本沙箱无 Android SDK，完整 `:app:assembleDebug` 需在装有 SDK 的机器执行。
-- `domain` 为纯 JVM 模块，可独立跑 `gradle :domain:test` 验证过期逻辑。
+- 本机 Android SDK：`/opt/homebrew/share/android-commandlinetools`（`local.properties` 已配置）；可跑 `:app:assembleDebug`。
+- `domain` 为纯 JVM 模块，可独立跑 `./gradlew :domain:test`。
+- 真机验收需用户自备可用的 AI Key 与 NFC 标签。
 
 ## 命令（在 device/ 目录）
 - 构建：`./gradlew :app:assembleDebug`
-- 测试：`./gradlew test`（或仅 `:domain:test`）
+- 测试：`./gradlew test`（或仅 `:domain:test` / `:presentation:testDebugUnitTest`）
 - 规范：`./gradlew ktlintCheck`

@@ -186,6 +186,7 @@ fun MedicineDto.toDomain() = Medicine(
     expiryDate = expiryDate,
     familyId = familyId,
     source = source,
+    traceCode = traceCode,
 )
 
 fun Medicine.toDto() = MedicineDto(
@@ -195,6 +196,7 @@ fun Medicine.toDto() = MedicineDto(
     producer = producer,
     productionDate = productionDate,
     expiryDate = expiryDate,
+    traceCode = traceCode,
     familyId = familyId,
     source = source,
 )

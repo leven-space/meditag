@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -482,6 +483,7 @@ fun HealthFormRow(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().height(ElderlySizes.FieldHeight),
@@ -505,6 +507,7 @@ fun HealthFormRow(
                 color = MaterialTheme.colorScheme.onSurface,
             ),
             keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.weight(1f).height(ElderlySizes.FieldHeight),
             decorationBox = { inner ->

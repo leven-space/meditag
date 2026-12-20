@@ -1,0 +1,72 @@
+package com.meditag.data.di
+
+import com.meditag.data.ai.AiSettingsStore
+import com.meditag.data.auth.StandaloneDeviceAuthRepository
+import com.meditag.data.repository.DirectAiRecognitionRepository
+import com.meditag.data.repository.LocalMedicineRepository
+import com.meditag.data.scan.BarcodeScanner
+import com.meditag.data.scan.ZxingBarcodeScanner
+import com.meditag.domain.repository.AiRecognitionRepository
+import com.meditag.domain.repository.AiSettingsRepository
+import com.meditag.domain.repository.DeviceAuthRepository
+import com.meditag.domain.repository.MedicineRepository
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Named
+import javax.inject.Singleton
+
+/**
+ * 单机模式（当前默认）依赖装配：不连接后台，全部使用设备端实现。
+ * - 药品档案：本地 JSON 文件（[LocalMedicineRepository]）
+ * - AI 识别：设备直连 OpenAI 兼容多模态模型（[DirectAiRecognitionRepository]）
+ * - AI 配置：本机加密存储（[AiSettingsStore]）
+ * - 条码：端侧 ZXing 解码（[ZxingBarcodeScanner]）
+ * - 设备身份：单机无需配对（[StandaloneDeviceAuthRepository]）
+ *
+ * 切回云端模式时，把这里的仓储绑定换回 `NetworkModule` 的云端实现即可。
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object StandaloneModule {
+
+    /** 直连模型的长超时 client：图片 base64 上传 + 多模态推理可能超过普通请求上限。 */
+    private const val CONNECT_TIMEOUT_SECONDS = 15L
+    private const val WRITE_TIMEOUT_SECONDS = 30L
+    private const val READ_TIMEOUT_SECONDS = 60L
+    private const val CALL_TIMEOUT_SECONDS = 90L
+
+    @Provides
+    @Singleton
+    @Named("llm")
+    fun provideLlmOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideMedicineRepository(impl: LocalMedicineRepository): MedicineRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideDeviceAuthRepository(impl: StandaloneDeviceAuthRepository): DeviceAuthRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideAiSettingsRepository(impl: AiSettingsStore): AiSettingsRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideBarcodeScanner(impl: ZxingBarcodeScanner): BarcodeScanner = impl
+
+    @Provides
+    @Singleton
+    fun provideAiRecognitionRepository(impl: DirectAiRecognitionRepository): AiRecognitionRepository = impl
+}

@@ -1,11 +1,14 @@
 package com.meditag.domain.usecase
 
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiRecognitionRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -33,7 +36,7 @@ class RecognizeMedicineTest {
         )
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
-        val result = useCase.recognizeByImage(listOf(byteArrayOf(1, 2, 3)))
+        val result = useCase.recognizeByImage(listOf(photo(1)))
 
         assertEquals("阿莫西林胶囊", result.name)
         assertEquals("2025-03", result.productionDate)
@@ -51,15 +54,18 @@ class RecognizeMedicineTest {
                 productionDateConfidence = 0.4f,
                 expiryDate = "2027-03",
                 expiryDateConfidence = 0.9f,
+                traceCode = "6901234567890",
+                traceCodeConfidence = 0.4f,
             ),
         )
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
-        val result = useCase.recognizeByImage(listOf(byteArrayOf(1)))
+        val result = useCase.recognizeByImage(listOf(photo(1)))
 
         assertNull("低置信度药名不得预填（认不准就明说）", result.name)
         assertNull("低置信度生产日期不得预填", result.productionDate)
         assertEquals("2027-03", result.expiryDate)
+        assertNull("模型读出的低置信度追溯码同样不得预填", result.traceCode)
     }
 
     @Test
@@ -82,7 +88,7 @@ class RecognizeMedicineTest {
     @Test
     fun `upstream failure surfaces as domain exception`() = runBlocking {
         val repo = object : AiRecognitionRepository {
-            override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate =
+            override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate =
                 throw AiRecognitionException("识别服务暂不可用")
             override suspend fun recognizeByCode(code: String): MedicineCandidate =
                 throw AiRecognitionException("识别服务暂不可用")
@@ -90,7 +96,7 @@ class RecognizeMedicineTest {
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
         try {
-            useCase.recognizeByImage(listOf(byteArrayOf(1)))
+            useCase.recognizeByImage(listOf(photo(1)))
             org.junit.Assert.fail("应抛出领域异常")
         } catch (e: AiRecognitionException) {
             assertEquals("识别服务暂不可用", e.message)
@@ -102,7 +108,7 @@ class RecognizeMedicineTest {
         val repo = fakeRepository(imageCandidate = MedicineCandidate())
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
-        val result = useCase.recognizeByImage(listOf(byteArrayOf(1)))
+        val result = useCase.recognizeByImage(listOf(photo(1)))
 
         assertNull(result.name)
         assertNull(result.productionDate)
@@ -110,11 +116,11 @@ class RecognizeMedicineTest {
     }
 
     @Test
-    fun `recognizeByImage forwards all six face images to repository`() = runBlocking {
-        var received = 0
+    fun `recognizeByImage forwards all six face photos with their labels to repository`() = runBlocking {
+        var received: List<MedicinePhoto> = emptyList()
         val repo = object : AiRecognitionRepository {
-            override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate {
-                received = images.size
+            override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate {
+                received = photos
                 return MedicineCandidate(name = "阿莫西林胶囊", nameConfidence = 0.9f)
             }
 
@@ -122,17 +128,21 @@ class RecognizeMedicineTest {
         }
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
-        val result = useCase.recognizeByImage(List(6) { byteArrayOf(it.toByte()) })
+        val result = useCase.recognizeByImage(MedicineFace.entries.map { MedicinePhoto(it, byteArrayOf(it.ordinal.toByte())) })
 
-        assertEquals("六面照片应全部交给仓储一次性上传", 6, received)
+        assertEquals("六面照片应全部交给仓储一次性上传", 6, received.size)
+        assertEquals(MedicineFace.entries, received.map { it.face })
+        assertTrue(received.first().bytes.isNotEmpty())
         assertEquals("阿莫西林胶囊", result.name)
     }
+
+    private fun photo(index: Int) = MedicinePhoto(MedicineFace.FRONT, byteArrayOf(index.toByte()))
 
     private fun fakeRepository(
         imageCandidate: MedicineCandidate = MedicineCandidate(),
         codeCandidate: MedicineCandidate = MedicineCandidate(),
     ) = object : AiRecognitionRepository {
-        override suspend fun recognizeByImage(images: List<ByteArray>) = imageCandidate
+        override suspend fun recognizeByImage(photos: List<MedicinePhoto>) = imageCandidate
         override suspend fun recognizeByCode(code: String) = codeCandidate
     }
 }

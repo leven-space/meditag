@@ -4,8 +4,6 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.nfc.NfcAdapter
 import android.nfc.Tag
-import android.nfc.tech.Ndef
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,45 +19,41 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.app.camera.AutoCaptureViewfinder
 import com.meditag.data.nfc.NfcTagWriter
-import com.meditag.domain.repository.DeviceAuthRepository
+import com.meditag.presentation.AiSettingsDialog
+import com.meditag.presentation.AiSettingsViewModel
 import com.meditag.presentation.EntryScreen
 import com.meditag.presentation.EntryViewModel
 import com.meditag.presentation.HomeScreen
-import com.meditag.presentation.PairingScreen
-import com.meditag.presentation.PairingViewModel
 import com.meditag.presentation.RecognitionScreen
 import com.meditag.presentation.RecognitionViewModel
-import com.meditag.presentation.ServerSettingsDialog
 import com.meditag.presentation.theme.ElderlyTheme
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 /**
- * 首页：横屏两入口（录入药品 / 识别药品）并排，大按钮 ≥64dp，适配固定在药盒翻盖上的使用姿态。
- * 碰一碰走 NFC 前台调度：写标签模式下把标签自身 UID 写入，其余情况读 UID 实时查云端。
- * 录入页的实时取景自动拍照由 app 层 [AutoCaptureViewfinder] 注入到 EntryScreen 的 viewfinder 插槽。
+ * 设备端单机模式入口（不依赖后台，无需配对）：
+ * - 首页两入口（录入药品 / 识别药品）并排 + 右上角「AI 设置」填写直连模型密钥；
+ * - NFC 前台调度：录入页等待写标签时把自包含药品载荷写入标签并绑定本地档案；
+ *   其余情况读标签文本（自包含载荷或历史 UID）→ 本地解析 / 档案反查 → 自动语音播报；
+ * - 录入页的实时取景自动拍照由 app 层 [AutoCaptureViewfinder] 注入到 EntryScreen 的 viewfinder 插槽。
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val entryViewModel: EntryViewModel by viewModels()
     private val recognitionViewModel: RecognitionViewModel by viewModels()
-    private val pairingViewModel: PairingViewModel by viewModels()
+    private val aiSettingsViewModel: AiSettingsViewModel by viewModels()
     private val tagWriter = NfcTagWriter()
-
-    @Inject
-    lateinit var deviceAuthRepository: DeviceAuthRepository
 
     private var nfcAdapter: NfcAdapter? = null
     private var pendingIntent: PendingIntent? = null
-    private var lastTagUid: String? = null
-    private var screen by mutableStateOf(Screen.PAIRING)
+    private var lastTagContent: String? = null
+    private var screen by mutableStateOf(Screen.HOME)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 设备不登录：首次使用先配对；已持有令牌则回到上次所在页面（横屏重建不丢页面）。
+        // 单机模式无需配对：首次启动直接进首页；横屏重建回到上次所在页面
         screen = restoreScreen(savedInstanceState)
-        lastTagUid = savedInstanceState?.getString(KEY_TAG_UID)
+        lastTagContent = savedInstanceState?.getString(KEY_TAG_CONTENT)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         pendingIntent = PendingIntent.getActivity(
             this, 0,
@@ -89,7 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_SCREEN, screen.name)
-        outState.putString(KEY_TAG_UID, lastTagUid)
+        outState.putString(KEY_TAG_CONTENT, lastTagContent)
     }
 
     override fun onResume() {
@@ -102,21 +95,15 @@ class MainActivity : ComponentActivity() {
         nfcAdapter?.disableForegroundDispatch(this)
     }
 
-    /** 横屏重建（旋转/分屏）后回到原来的页面；未配对时始终回配对页，避免绕过配对。 */
     private fun restoreScreen(state: Bundle?): Screen {
-        if (!deviceAuthRepository.isPaired()) return Screen.PAIRING
         val name = state?.getString(KEY_SCREEN) ?: return Screen.HOME
         return Screen.entries.firstOrNull { it.name == name } ?: Screen.HOME
     }
 
-    /** NFC 事件分流：未配对先去配对；录入页等待写标签时执行写入，否则按碰一碰识别处理。 */
+    /** NFC 事件分流：录入页等待写标签时执行写入并绑定，否则按碰一碰识别处理。 */
     private fun handleIntent(intent: Intent) {
         @Suppress("DEPRECATION")
         val tag: Tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG) ?: return
-        if (!deviceAuthRepository.isPaired()) {
-            screen = Screen.PAIRING
-            return
-        }
         if (entryViewModel.uiState.value.awaitingTagWrite) {
             writeTagAndBind(tag)
         } else {
@@ -124,59 +111,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 写标签：把标签自身 UID 写入 NDEF 并回读校验，成功后交给 ViewModel 绑定实物板。 */
+    /** 写标签：把已保存药品编码成自包含载荷写入 NDEF 并回读校验，成功后交给 ViewModel 绑定本地档案。 */
     private fun writeTagAndBind(tag: Tag) {
         val uid = tagWriter.uidOf(tag)
-        entryViewModel.onTagWritten(tagUid = uid, written = tagWriter.writeSelfUid(tag))
-    }
-
-    /** 碰一碰：读标签内 UID → 实时调云端 resolve；无 UID 的标签明确提示重新写入。 */
-    private fun readTagAndRecognize(tag: Tag) {
-        val uid = readTagText(tag)
-        lastTagUid = uid
-        screen = Screen.RECOGNITION
-        recognitionViewModel.loadByTagUid(uid.orEmpty())
-    }
-
-    private fun readTagText(tag: Tag): String? {
-        val ndef = Ndef.get(tag) ?: return null
-        return try {
-            ndef.connect()
-            ndef.ndefMessage?.let(tagWriter::readFirstText)
-        } catch (e: Exception) {
-            null
-        } finally {
-            try { ndef.close() } catch (_: Exception) {}
+        val payload = entryViewModel.buildTagPayload()
+        if (payload == null) {
+            entryViewModel.onTagWritten(
+                tagUid = uid,
+                written = false,
+                failureReason = "药品信息不完整，请检查药名后重试",
+            )
+            return
         }
+        when (val outcome = tagWriter.writeText(tag, payload)) {
+            NfcTagWriter.NfcWriteOutcome.Ok ->
+                entryViewModel.onTagWritten(tagUid = uid, written = true)
+            is NfcTagWriter.NfcWriteOutcome.Failed ->
+                entryViewModel.onTagWritten(tagUid = uid, written = false, failureReason = outcome.message)
+        }
+    }
+
+    /** 碰一碰：读取标签内文本（自包含载荷或历史 UID）→ 本地解析 / 反查 + 系统 TTS 播报。 */
+    private fun readTagAndRecognize(tag: Tag) {
+        val raw = tagWriter.readNdefText(tag)
+        lastTagContent = raw
+        aiSettingsViewModel.dismiss()
+        screen = Screen.RECOGNITION
+        recognitionViewModel.loadByTagContent(raw.orEmpty())
     }
 
     @Composable
     private fun AppNavigation() {
-        val entryState by entryViewModel.uiState.collectAsStateWithLifecycle()
-        val recognitionState by recognitionViewModel.uiState.collectAsStateWithLifecycle()
-        val pairingState by pairingViewModel.uiState.collectAsStateWithLifecycle()
-
-        // 任一云端调用返回 401 → 令牌被吊销/解绑，立即回到配对页。
-        LaunchedEffect(entryState.needsPairing, recognitionState.needsPairing) {
-            if (entryState.needsPairing || recognitionState.needsPairing) {
-                screen = Screen.PAIRING
-            }
-        }
+        val aiState by aiSettingsViewModel.uiState.collectAsStateWithLifecycle()
 
         when (screen) {
-            Screen.PAIRING -> PairingScreen(
-                viewModel = pairingViewModel,
-                deviceModel = Build.MODEL ?: "Android",
-                onPaired = {
-                    entryViewModel.clearPairingRequired()
-                    recognitionViewModel.clearPairingRequired()
-                    screen = Screen.HOME
-                },
-            )
             Screen.HOME -> HomeScreen(
                 onEntry = { screen = Screen.ENTRY },
                 onRecognize = { screen = Screen.RECOGNITION },
-                onServerSettings = pairingViewModel::openServerSettings,
+                onOpenSettings = aiSettingsViewModel::open,
+                aiConfigured = aiState.configured,
             )
             Screen.ENTRY -> EntryScreen(
                 viewModel = entryViewModel,
@@ -191,7 +164,7 @@ class MainActivity : ComponentActivity() {
             )
             Screen.RECOGNITION -> RecognitionScreen(
                 viewModel = recognitionViewModel,
-                currentTagUid = { lastTagUid },
+                currentTagContent = { lastTagContent },
                 onBack = {
                     recognitionViewModel.stopSpeech()
                     entryViewModel.cancelTagWrite()
@@ -200,16 +173,15 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // 已配对后如果服务器 IP 变化，也能从首页直接改地址，不必清数据重装
-        if (pairingState.editingServer) {
-            ServerSettingsDialog(pairingViewModel)
+        if (aiState.editing) {
+            AiSettingsDialog(aiSettingsViewModel)
         }
     }
 
-    private enum class Screen { PAIRING, HOME, ENTRY, RECOGNITION }
+    private enum class Screen { HOME, ENTRY, RECOGNITION }
 
     private companion object {
         const val KEY_SCREEN = "meditag_screen"
-        const val KEY_TAG_UID = "meditag_last_tag_uid"
+        const val KEY_TAG_CONTENT = "meditag_last_tag_content"
     }
 }

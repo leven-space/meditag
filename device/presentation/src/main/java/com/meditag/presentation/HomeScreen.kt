@@ -38,7 +38,8 @@ import java.time.LocalDate
 fun HomeScreen(
     onEntry: () -> Unit,
     onRecognize: () -> Unit,
-    onServerSettings: () -> Unit,
+    onOpenSettings: () -> Unit,
+    aiConfigured: Boolean = true,
 ) {
     val dateLabel = remember {
         val today = LocalDate.now()
@@ -61,8 +62,8 @@ fun HomeScreen(
             trailing = {
                 HealthCircleButton(
                     icon = Icons.Filled.Settings,
-                    contentDescription = "服务器设置",
-                    onClick = onServerSettings,
+                    contentDescription = "AI 设置",
+                    onClick = onOpenSettings,
                 )
             },
         )
@@ -91,12 +92,21 @@ fun HomeScreen(
             )
         }
 
-        HealthBanner(
-            text = "先把药录入并贴好标签，以后碰一碰就能查",
-            containerColor = ElderlyColors.PrimarySoft,
-            contentColor = ElderlyColors.OnPrimarySoft,
-            icon = Icons.Filled.Info,
-        )
+        if (aiConfigured) {
+            HealthBanner(
+                text = "先把药录入并贴好标签，以后碰一碰就能查",
+                containerColor = ElderlyColors.PrimarySoft,
+                contentColor = ElderlyColors.OnPrimarySoft,
+                icon = Icons.Filled.Info,
+            )
+        } else {
+            HealthBanner(
+                text = "还没有填写 AI 密钥，点右上角设置，填好才能拍照识别",
+                containerColor = ElderlyColors.ExpiringSoft,
+                contentColor = ElderlyColors.OnExpiringSoft,
+                icon = Icons.Filled.Info,
+            )
+        }
     }
 }
 

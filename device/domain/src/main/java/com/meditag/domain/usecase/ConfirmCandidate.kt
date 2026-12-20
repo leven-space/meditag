@@ -29,6 +29,7 @@ class ConfirmCandidate {
             nfcUid = candidate.nfcUid,
             familyId = familyId,
             source = source.ifBlank { inferSource(candidate) },
+            traceCode = candidate.traceCode?.trim()?.ifEmpty { null },
         )
     }
 

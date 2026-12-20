@@ -21,6 +21,7 @@ import com.meditag.domain.usecase.RegisterMedicine
 import com.meditag.presentation.speech.GuidanceSpeech
 import com.meditag.presentation.speech.VoiceGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -622,10 +623,18 @@ class EntryViewModel @Inject constructor(
         }
     }
 
-    /** NFC 写入结果回调：写成功才继续把 UID 绑定到实物板。 */
-    fun onTagWritten(tagUid: String, written: Boolean) {
+    /**
+     * NFC 写入结果回调：写成功才继续把 UID 绑定到本地档案。
+     * [failureReason] 为 app 层给出的具体失败原因（如标签容量不足/只读/回读不一致），为空时用兜底文案。
+     */
+    fun onTagWritten(tagUid: String, written: Boolean, failureReason: String? = null) {
         if (!written) {
-            update { copy(awaitingTagWrite = false, tagWriteError = "标签写入失败，请换个标签或重试") }
+            update {
+                copy(
+                    awaitingTagWrite = false,
+                    tagWriteError = failureReason ?: "标签写入失败，请换个标签或重试",
+                )
+            }
             return
         }
         val packId = _uiState.value.savedPackId
@@ -640,16 +649,12 @@ class EntryViewModel @Inject constructor(
             _uiState.value = try {
                 bindTag(tagUid, packId)
                 _uiState.value.copy(bindingTag = false, tagWriteMessage = "标签写入成功，可以贴到药盒上了")
-            } catch (e: DeviceNotBoundException) {
-                _uiState.value.copy(
-                    bindingTag = false,
-                    tagWriteError = e.message ?: "设备未绑定，请让家人重新绑定",
-                    needsPairing = true,
-                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.value.copy(
                     bindingTag = false,
-                    tagWriteError = "标签已写入，但同步后台失败，请重试",
+                    tagWriteError = "标签已写入，但本机档案保存失败，请重新绑定",
                 )
             }
         }
@@ -664,11 +669,6 @@ class EntryViewModel @Inject constructor(
             tagWriteMessage = null,
             tagWriteError = null,
         )
-    }
-
-    /** 重新配对成功后清除引导标记，避免再次被拉回配对页。 */
-    fun clearPairingRequired() = update {
-        copy(needsPairing = false, error = null, tagWriteError = null)
     }
 
     override fun onCleared() {
