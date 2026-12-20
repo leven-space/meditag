@@ -49,6 +49,7 @@ export interface AppUser {
   status?: string
   createdAt?: string
   lastLoginAt?: string
+  admin: boolean
 }
 
 export interface Family {
@@ -85,4 +86,62 @@ export interface Device {
 export interface PairingCode {
   code: string
   expiresAt: string
+}
+
+export type ConfigType = 'STRING' | 'INT' | 'BOOLEAN' | 'URL' | 'ORIGIN_LIST' | 'CODE'
+
+export interface ConfigItem {
+  key: string
+  group: string
+  label: string
+  description: string
+  type: ConfigType
+  value: string
+  source: 'database' | 'environment'
+  envVar?: string
+  sensitive: boolean
+  hotReload: boolean
+}
+
+export interface SecretItem {
+  key: string
+  label: string
+  description: string
+  envVar: string
+  configured: boolean
+  masked?: string
+  source: 'database' | 'environment' | 'none'
+  updatedAt?: string
+  updatedBy?: string
+}
+
+export interface EnvOnlyItem {
+  envVar: string
+  label: string
+  reason: string
+}
+
+export interface AdminConfigSnapshot {
+  items: ConfigItem[]
+  secrets: SecretItem[]
+  envOnly: EnvOnlyItem[]
+}
+
+export interface SecretTestResult {
+  ok: boolean
+  message: string
+  latencyMs: number
+  httpStatus?: number
+}
+
+export interface AuditLog {
+  id: string
+  actorUserId?: string
+  actorPhone?: string
+  actorName?: string
+  action: string
+  target?: string
+  oldValueMasked?: string
+  newValueMasked?: string
+  createdAt?: string
 }

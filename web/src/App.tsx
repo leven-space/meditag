@@ -3,10 +3,11 @@ import { authApi, familiesApi, errorMessage, UnauthorizedError } from './api/cli
 import { InventoryDashboard } from './pages/InventoryDashboard'
 import { DeviceLogTimeline } from './pages/DeviceLogTimeline'
 import { DeviceManagement } from './pages/DeviceManagement'
+import { AdminConfig } from './pages/AdminConfig'
 import { LoginPage } from './pages/LoginPage'
 import type { MeResponse } from './types'
 
-type Tab = 'inventory' | 'logs' | 'devices'
+type Tab = 'inventory' | 'logs' | 'devices' | 'admin'
 
 export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null)
@@ -107,6 +108,11 @@ export default function App() {
         <button className={tab === 'devices' ? 'tab active' : 'tab'} onClick={() => setTab('devices')}>
           设备管理
         </button>
+        {me.user.admin && (
+          <button className={tab === 'admin' ? 'tab active' : 'tab'} onClick={() => setTab('admin')}>
+            配置中心
+          </button>
+        )}
       </nav>
 
       {error && <p className="error">{error}</p>}
@@ -115,6 +121,7 @@ export default function App() {
       {tab === 'inventory' && <InventoryDashboard key={me.currentFamilyId ?? 'none'} />}
       {tab === 'logs' && <DeviceLogTimeline key={me.currentFamilyId ?? 'none'} />}
       {tab === 'devices' && <DeviceManagement key={me.currentFamilyId ?? 'none'} />}
+      {tab === 'admin' && me.user.admin && <AdminConfig />}
     </main>
   )
 }

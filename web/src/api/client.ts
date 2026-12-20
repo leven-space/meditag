@@ -1,10 +1,15 @@
 import type {
+  AdminConfigSnapshot,
+  AuditLog,
   AuthResponse,
+  ConfigItem,
   Device,
   DeviceLog,
   MeResponse,
   MedicineSummary,
   PairingCode,
+  SecretItem,
+  SecretTestResult,
   SmsCodeResponse,
   Stats,
 } from '../types'
@@ -96,6 +101,25 @@ export const devicesApi = {
   rename: (id: string, name: string) =>
     request<Device>(`/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   revoke: (id: string) => request<void>(`/devices/${id}`, { method: 'DELETE' }),
+}
+
+export const adminApi = {
+  config: () => request<AdminConfigSnapshot>('/admin/config'),
+  updateConfig: (key: string, value: string) =>
+    request<ConfigItem>(`/admin/config/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    }),
+  setSecret: (key: string, value: string) =>
+    request<SecretItem>(`/admin/secrets/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    }),
+  deleteSecret: (key: string) =>
+    request<SecretItem>(`/admin/secrets/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  testSecret: (key: string) =>
+    post<SecretTestResult>(`/admin/secrets/${encodeURIComponent(key)}/test`),
+  audit: (limit = 50) => request<AuditLog[]>(`/admin/audit?limit=${limit}`),
 }
 
 export const api = {

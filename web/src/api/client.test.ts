@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, authApi, UnauthorizedError } from './client'
+import { adminApi, api, authApi, UnauthorizedError } from './client'
 
 describe('api client', () => {
   afterEach(() => {
@@ -38,5 +38,22 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }))
 
     await expect(authApi.me()).rejects.toBeInstanceOf(UnauthorizedError)
+  })
+
+  it('配置中心接口使用 PUT/DELETE 与编码后的键', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await adminApi.updateConfig('ai.model', 'qwen-test')
+    await adminApi.testSecret('dashscope-api-key')
+    await adminApi.deleteSecret('dashscope-api-key')
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/config/ai.model')
+    expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"value":"qwen-test"}')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/admin/secrets/dashscope-api-key/test')
+    expect(fetchMock.mock.calls[1][1].method).toBe('POST')
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/admin/secrets/dashscope-api-key')
+    expect(fetchMock.mock.calls[2][1].method).toBe('DELETE')
   })
 })

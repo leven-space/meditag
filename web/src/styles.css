@@ -105,3 +105,52 @@ th { color: #6b6b80; font-weight: 600; }
 }
 
 .actions { display: flex; gap: 8px; }
+
+.error-inline { color: #c0392b; font-size: 14px; margin: 8px 0 0; }
+
+.secret-card {
+  border: 1px solid #e3e6ee;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.secret-head { display: flex; align-items: center; gap: 10px; }
+.secret-card p { margin: 8px 0; }
+.secret-card .inline input {
+  font-size: 15px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #d0d3dc;
+}
+.secret-card code,
+.config-row code,
+td code {
+  background: #f2f4f8;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 13px;
+}
+
+.config-group { margin-bottom: 18px; }
+.config-group h3 { font-size: 16px; margin: 0 0 10px; }
+.config-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.config-meta { flex: 1; min-width: 0; }
+.config-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.config-key { color: #6b6b80; font-size: 13px; }
+.config-meta p { margin: 6px 0 0; font-size: 14px; }
+.config-control { display: flex; align-items: center; gap: 8px; min-width: 300px; }
+.config-control input,
+.config-control select {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #d0d3dc;
+}
