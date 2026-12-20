@@ -30,7 +30,6 @@ fun EntryScreen(
     viewModel: EntryViewModel,
     onBack: () -> Unit,
     onTakePhoto: () -> Unit,
-    onScanCode: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -54,24 +53,64 @@ fun EntryScreen(
                     ),
                 ) { Text("返回主页", fontSize = ElderlySizes.BodyText) }
 
-                // AI 识别入口：拍照/扫码并列，识别中禁用并显示大字进度
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
-                ) {
+                if (!state.captureMode) {
+                    // 单个 AI 识别入口：点一次进入六面拍摄，逐面拍完后一次上传分析
                     Button(
-                        onClick = onTakePhoto,
+                        onClick = {
+                            viewModel.startCapture()
+                            onTakePhoto()
+                        },
                         enabled = !state.recognizing && !state.saving,
-                        modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
-                    ) { Text("拍照识别", fontSize = ElderlySizes.BodyText) }
+                        modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                    ) { Text("AI 识别（拍药盒 6 面）", fontSize = ElderlySizes.BodyText) }
+                } else {
+                    // 六面采集面板：已拍 N / 6 面 + 逐面拍摄 + 开始识别
+                    state.captureHint?.let {
+                        Text(it, color = ElderlyColors.Valid, fontSize = ElderlySizes.BodyText)
+                    }
+                    if (state.capturedImages.size < EntryViewModel.MAX_CAPTURE_IMAGES) {
+                        Button(
+                            onClick = onTakePhoto,
+                            enabled = !state.recognizing,
+                            modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                        ) {
+                            Text(
+                                "拍第 ${state.capturedImages.size + 1} 面",
+                                fontSize = ElderlySizes.BodyText,
+                            )
+                        }
+                    }
                     Button(
-                        onClick = onScanCode,
-                        enabled = !state.recognizing && !state.saving,
-                        modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
-                    ) { Text("扫码识别", fontSize = ElderlySizes.BodyText) }
+                        onClick = viewModel::recognizeCaptured,
+                        enabled = state.capturedImages.isNotEmpty() && !state.recognizing,
+                        modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                    ) { Text("开始识别", fontSize = ElderlySizes.BodyText) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
+                    ) {
+                        Button(
+                            onClick = viewModel::clearCapturedImages,
+                            enabled = state.capturedImages.isNotEmpty() && !state.recognizing,
+                            modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) { Text("清空重拍", fontSize = ElderlySizes.BodyText) }
+                        Button(
+                            onClick = viewModel::cancelCapture,
+                            enabled = !state.recognizing,
+                            modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) { Text("取消", fontSize = ElderlySizes.BodyText) }
+                    }
                 }
                 if (state.recognizing) {
-                    Text("正在识别，请稍候…", color = ElderlyColors.Valid, fontSize = ElderlySizes.TitleText)
+                    Text("正在分析照片，请稍候…", color = ElderlyColors.Valid, fontSize = ElderlySizes.TitleText)
                 }
                 state.recognitionHint?.let {
                     Text(it, color = ElderlyColors.Valid, fontSize = ElderlySizes.BodyText)

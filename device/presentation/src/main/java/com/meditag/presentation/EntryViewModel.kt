@@ -17,13 +17,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** 录入端状态机（UDF）：字段由用户确认，AI 候选仅预填、不自动落库。 */
+/**
+ * 录入端状态机（UDF）：字段由用户确认，AI 候选仅预填、不自动落库。
+ *
+ * AI 识别流程：单个「AI 识别」入口 → 六面拍照采集（最多 6 张）→ 一次上传全部分析（含条形码面）。
+ */
 @HiltViewModel
 class EntryViewModel @Inject constructor(
     private val registerMedicine: RegisterMedicine,
     private val bindTag: BindTag,
     private val recognizeMedicine: RecognizeMedicine,
 ) : ViewModel() {
+
+    companion object {
+        /** 药盒六面：最多拍 6 张；其中某面为条形码/追溯码。 */
+        const val MAX_CAPTURE_IMAGES = 6
+    }
 
     data class UiState(
         val name: String = "",
@@ -35,7 +44,13 @@ class EntryViewModel @Inject constructor(
         val saving: Boolean = false,
         /** AI 识别中：大按钮禁用并显示「正在识别，请稍候」。 */
         val recognizing: Boolean = false,
-        /** 来源提示：拍照/扫码识别成功后的大字提示。 */
+        /** 六面拍照采集态：true 时展示采集面板（已拍 N / 6 面）。 */
+        val captureMode: Boolean = false,
+        /** 已拍的压缩后照片（最多 6 张），一次上传给云端分析。 */
+        val capturedImages: List<ByteArray> = emptyList(),
+        /** 采集提示：已拍 N / 6 面、请继续拍下一面。 */
+        val captureHint: String? = null,
+        /** 识别完成后的大字提示。 */
         val recognitionHint: String? = null,
         val savedMedicine: Medicine? = null,
         val savedPackId: String? = null,
@@ -68,51 +83,91 @@ class EntryViewModel @Inject constructor(
         )
     }
 
-    /**
-     * 拍照识别：云端识别成功后只预填候选，仍须人工点「确认入库」。
-     * 失败大字提示重试，不阻塞手动填写。
-     */
-    fun recognizePhoto(imageBytes: List<ByteArray>) {
-        if (imageBytes.isEmpty()) {
-            update { copy(error = "请先拍摄药盒照片") }
+    /** 进入六面拍照采集：清空上次照片，进入采集态等待逐面拍摄。 */
+    fun startCapture() = update {
+        copy(
+            captureMode = true,
+            capturedImages = emptyList(),
+            captureHint = "请拍药盒的第 1 面（共 6 面，含条形码那一面）",
+            error = null,
+            recognitionHint = null,
+        )
+    }
+
+    /** 拍照回调：追加一张压缩后的照片；最多 6 面，空照片拒绝。 */
+    fun addCapturedImage(bytes: ByteArray) {
+        val s = _uiState.value
+        if (!s.captureMode) return
+        if (bytes.isEmpty()) {
+            update { copy(captureHint = "照片读取失败，请重拍这一面") }
             return
         }
-        _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
-        viewModelScope.launch {
-            try {
-                val candidate = recognizeMedicine.recognizeByImage(imageBytes)
-                // 复用已有的候选预填逻辑，再叠加识别态字段（纯函数式，避免覆盖丢字段）
-                applyCandidate(candidate)
-                update { copy(recognizing = false, recognitionHint = "识别完成，请核对下面信息") }
-            } catch (e: AiRecognitionException) {
-                update { copy(recognizing = false, error = e.message ?: "识别失败，请重试或手动填写") }
-            } catch (e: DeviceNotBoundException) {
-                update {
-                    copy(
-                        recognizing = false,
-                        error = e.message ?: "设备未绑定，请让家人重新绑定",
-                        needsPairing = true,
-                    )
-                }
-            } catch (e: Exception) {
-                update { copy(recognizing = false, error = "识别失败，请重试或手动填写") }
-            }
+        if (s.capturedImages.size >= MAX_CAPTURE_IMAGES) {
+            update { copy(captureHint = "已拍 6 / 6 面，可以开始识别") }
+            return
+        }
+        val next = s.capturedImages + bytes
+        update {
+            copy(
+                capturedImages = next,
+                captureHint = if (next.size == MAX_CAPTURE_IMAGES) {
+                    "已拍 6 / 6 面，可以开始识别"
+                } else {
+                    "已拍 ${next.size} / $MAX_CAPTURE_IMAGES 面，请继续拍第 ${next.size + 1} 面"
+                },
+                error = null,
+            )
         }
     }
 
-    /** 扫码识别：把条码/GS1 码内容交给云端，成功后只预填候选。 */
-    fun recognizeCode(code: String) {
-        val trimmed = code.trim()
-        if (trimmed.isEmpty()) {
-            update { copy(error = "未读取到条码，请重试") }
+    /** 清空重拍：照片清空但留在采集态。 */
+    fun clearCapturedImages() = update {
+        copy(
+            capturedImages = emptyList(),
+            captureHint = "请重新拍药盒的第 1 面（共 6 面）",
+            error = null,
+        )
+    }
+
+    /** 取消本次采集：退出采集态并清空照片。 */
+    fun cancelCapture() = update {
+        copy(
+            captureMode = false,
+            capturedImages = emptyList(),
+            captureHint = null,
+            error = null,
+        )
+    }
+
+    /** 相机权限被拒：大字提示，引导去系统设置授权。 */
+    fun onCameraPermissionDenied() = update {
+        copy(error = "需要相机权限才能拍照识别，请在系统设置中允许后重试")
+    }
+
+    /**
+     * 开始识别已拍的六面照片：一次上传全部图片（含条形码面），成功只预填候选，仍须人工确认。
+     * 失败大字提示重试，不阻塞手动填写。
+     */
+    fun recognizeCaptured() {
+        val images = _uiState.value.capturedImages
+        if (images.isEmpty()) {
+            update { copy(error = "请先拍至少 1 面照片") }
             return
         }
         _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
         viewModelScope.launch {
             try {
-                val candidate = recognizeMedicine.recognizeByCode(trimmed)
+                val candidate = recognizeMedicine.recognizeByImage(images)
                 applyCandidate(candidate)
-                update { copy(recognizing = false, recognitionHint = "扫码识别完成，请核对下面信息") }
+                update {
+                    copy(
+                        recognizing = false,
+                        captureMode = false,
+                        capturedImages = emptyList(),
+                        captureHint = null,
+                        recognitionHint = "已分析 ${images.size} 张照片，请核对下面信息",
+                    )
+                }
             } catch (e: AiRecognitionException) {
                 update { copy(recognizing = false, error = e.message ?: "识别失败，请重试或手动填写") }
             } catch (e: DeviceNotBoundException) {

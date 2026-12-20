@@ -109,6 +109,25 @@ class RecognizeMedicineTest {
         assertNull(result.expiryDate)
     }
 
+    @Test
+    fun `recognizeByImage forwards all six face images to repository`() = runBlocking {
+        var received = 0
+        val repo = object : AiRecognitionRepository {
+            override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate {
+                received = images.size
+                return MedicineCandidate(name = "阿莫西林胶囊", nameConfidence = 0.9f)
+            }
+
+            override suspend fun recognizeByCode(code: String): MedicineCandidate = MedicineCandidate()
+        }
+        val useCase = RecognizeMedicine(repo, minConfidence = threshold)
+
+        val result = useCase.recognizeByImage(List(6) { byteArrayOf(it.toByte()) })
+
+        assertEquals("六面照片应全部交给仓储一次性上传", 6, received)
+        assertEquals("阿莫西林胶囊", result.name)
+    }
+
     private fun fakeRepository(
         imageCandidate: MedicineCandidate = MedicineCandidate(),
         codeCandidate: MedicineCandidate = MedicineCandidate(),
