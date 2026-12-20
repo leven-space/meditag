@@ -195,6 +195,28 @@
     border: 5px solid var(--variant); border-top-color: var(--primary);
   }
   .caption { font-size: 15px; color: #6A6A74; margin-top: 8px; }
+
+  /* 实时取景自动拍照 */
+  .viewfinder { position: relative; height: 300px; border-radius: 22px; overflow: hidden; background: radial-gradient(circle at 50% 38%, #54707a 0%, #2a3a40 48%, #131a1e 100%); }
+  .vf-box { position: absolute; left: 50%; top: 108px; transform: translate(-50%,-50%) rotate(-3deg); width: 40%; height: 64px; border-radius: 10px; background: linear-gradient(160deg,#f6f7f2,#dfe6e2); box-shadow: 0 10px 24px rgba(0,0,0,.35); color:#1C1C1E; padding: 8px 14px; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
+  .vf-box small { display:block; font-size: 10px; font-weight: 500; color:#5a6460; letter-spacing:0; margin-top:3px; }
+  .vf-frame { position: absolute; left: 21%; width: 58%; top: 52px; height: 116px; border-radius: 20px; border: 4px solid #7CE8A4; box-shadow: 0 0 0 999px rgba(0,0,0,.32); box-sizing: border-box; }
+  .vf-frame.warn { border-color: #FFC46B; }
+  .vf-frame.neutral { border-color: #fff; }
+  .vf-top { position:absolute; top:10px; left:12px; right:12px; display:flex; justify-content:space-between; }
+  .vf-pill { background: rgba(0,0,0,.58); color:#fff; font-size:24px; font-weight:600; padding: 5px 14px; border-radius: 999px; line-height: 30px; }
+  .vf-hint { position:absolute; top:174px; left:0; right:0; display:flex; justify-content:center; }
+  .vf-hint span { background: rgba(0,0,0,.62); font-size:24px; font-weight:600; padding: 6px 16px; border-radius:999px; line-height: 30px; color:#fff; }
+  .vf-hint.good span { color:#8BEFAE; }
+  .vf-hint.warn span { color:#FFC46B; }
+  .vf-controls { position:absolute; left:10px; right:10px; bottom:10px; display:flex; gap:8px; }
+  .vf-controls .pill { padding: 0 8px; }
+  .vf-controls .pill.w115 { flex:1.15; }
+  .vf-controls .pill.w1 { flex:1; }
+  .vf-controls .pill.w125 { flex:1.25; }
+  .vf-controls .pill.w072 { flex:.72; }
+  .vf-controls .pill.white { background: rgba(255,255,255,.94); color: var(--on-surface); }
+  .vf-controls .pill.rose { background: var(--rose); color:#fff; }
 </style>
 </head>
 <body>
@@ -451,6 +473,105 @@
               </div>
             </div>
             <div class="banner valid"><svg><use href="#i-check-circle"/></svg>可以放心使用</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 录入页 · 实时取景自动拍照 -->
+  <div class="item">
+    <p class="item-label">6 · 录入页 · 实时取景自动拍照<span>语音引导 + 框内达标（绿框）自动拍照 / 手动拍 · 跳过 · 重听兜底</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="back-pill"><svg><use href="#i-back"/></svg>主页</div>
+          <div class="titles"><div class="h1">录入药品</div></div>
+        </div>
+        <div class="entry-grid">
+          <div class="col-left">
+            <div class="viewfinder">
+              <div class="vf-box">阿托伐他汀钙片<small>20mg × 7 片</small></div>
+              <div class="vf-frame"></div>
+              <div class="vf-top">
+                <div class="vf-pill">第 1 面 · 正面</div>
+                <div class="vf-pill">已拍 1 / 6</div>
+              </div>
+              <div class="vf-hint good"><span>很好，保持不动…</span></div>
+              <div class="vf-controls">
+                <div class="pill primary w115">手动拍照</div>
+                <div class="pill white w1">跳过这面</div>
+                <div class="pill white w072">重听</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-right">
+            <div class="card form-card">
+              <div class="form-row">
+                <div class="form-label">药品名称</div>
+                <div class="input placeholder">例如 阿托伐他汀</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">生产日期</div>
+                <div class="input placeholder">如 2025-03</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">有效期至</div>
+                <div class="input placeholder">如 2027-03</div>
+              </div>
+              <div class="pill primary"><svg><use href="#i-check"/></svg>确认入库</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 重复面拦截 -->
+  <div class="item">
+    <p class="item-label">7 · 重复面拦截<span>与已拍面过像：暂停自动拍照 + 橙框语音提醒 / 「仍然拍」或「翻到下一面」</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="back-pill"><svg><use href="#i-back"/></svg>主页</div>
+          <div class="titles"><div class="h1">录入药品</div></div>
+        </div>
+        <div class="entry-grid">
+          <div class="col-left">
+            <div class="viewfinder">
+              <div class="vf-box">阿托伐他汀钙片<small>20mg × 7 片</small></div>
+              <div class="vf-frame warn"></div>
+              <div class="vf-top">
+                <div class="vf-pill">第 2 面 · 背面</div>
+                <div class="vf-pill">已拍 1 / 6</div>
+              </div>
+              <div class="vf-hint warn"><span>这一面好像拍过了</span></div>
+              <div class="vf-controls">
+                <div class="pill rose w1">仍然拍</div>
+                <div class="pill white w125">翻到下一面</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-right">
+            <div class="card form-card">
+              <div class="form-row">
+                <div class="form-label">药品名称</div>
+                <div class="input placeholder">例如 阿托伐他汀</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">生产日期</div>
+                <div class="input placeholder">如 2025-03</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">有效期至</div>
+                <div class="input placeholder">如 2027-03</div>
+              </div>
+              <div class="pill primary"><svg><use href="#i-check"/></svg>确认入库</div>
+            </div>
           </div>
         </div>
       </div>
