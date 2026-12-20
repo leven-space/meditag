@@ -41,6 +41,14 @@ object ElderlySizes {
 
     /** 横屏内容最大宽度：超宽设备上居中收窄，避免正文一行排 20 字以上导致串行。 */
     val ContentMaxWidth = 1040.dp
+
+    /** 高度低于该值视为紧凑横屏（如 904×407dp 手机横屏，安全区后约 347dp 可用）：去滚动、压缩留白。 */
+    const val COMPACT_HEIGHT_THRESHOLD_DP = 480
+
+    /** 紧凑模式页级垂直内边距与块间距（字号/按钮尺寸不缩）。 */
+    val CompactVerticalPadding = 8.dp
+    val CompactSpacing = 8.dp
+    val CompactPadding = 12.dp
 }
 
 /**

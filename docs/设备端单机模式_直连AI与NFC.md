@@ -58,7 +58,7 @@
 |------|--------|------|
 | `apiKey` | 空（未配置） | 必填；存 `EncryptedSharedPreferences`（Android Keystore 主密钥 AES-256-GCM），界面以密码掩码显示，不写日志、不进仓库 |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容接口前缀；保存时规范化（`http(s)://`、去尾斜杠、禁止查询/片段）；也允许直接填完整的 `.../chat/completions` |
-| `model` | `qwen-vl-max` | 任意支持图像输入与 `response_format=json_object` 的 OpenAI 兼容模型 |
+| `model` | `qwen3-vl-plus` | 任意支持图像输入与 `response_format=json_object` 的 OpenAI 兼容模型 |
 
 `AiSettings.chatEndpoint()` = `baseUrl` 不以 `/chat/completions` 结尾时补 `/chat/completions`。领域层规范化规则由 `AiSettingsTest` 守门。
 

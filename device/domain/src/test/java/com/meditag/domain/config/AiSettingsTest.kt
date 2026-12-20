@@ -70,4 +70,70 @@ class AiSettingsTest {
         assertEquals("m", trimmed.model)
         assertEquals("HTTP://LocalHost:8000/v1", trimmed.baseUrl)
     }
+
+    @Test
+    fun `defaults use deterministic temperature zero and 1200 max tokens`() {
+        val settings = AiSettings()
+
+        assertEquals(0f, settings.temperature, 0.0001f)
+        assertEquals(1200, settings.maxTokens)
+    }
+
+    @Test
+    fun `trimmed sanitizes out of range generation parameters`() {
+        val tooHot = AiSettings(temperature = 9f, maxTokens = 0).trimmed()
+        assertEquals(0f, tooHot.temperature, 0.0001f)
+        assertEquals(1200, tooHot.maxTokens)
+
+        val negative = AiSettings(temperature = -1f, maxTokens = 999_999).trimmed()
+        assertEquals(0f, negative.temperature, 0.0001f)
+        assertEquals(1200, negative.maxTokens)
+
+        val nan = AiSettings(temperature = Float.NaN).trimmed()
+        assertEquals(0f, nan.temperature, 0.0001f)
+
+        val custom = AiSettings(temperature = 0.7f, maxTokens = 4096).trimmed()
+        assertEquals(0.7f, custom.temperature, 0.0001f)
+        assertEquals(4096, custom.maxTokens)
+    }
+
+    @Test
+    fun `dashscope models endpoint is derived from compatible mode base url`() {
+        val dash = AiSettings(baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1")
+        val workspace = AiSettings(
+            baseUrl = "https://llm-abc123.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        )
+
+        assertEquals("https://dashscope.aliyuncs.com/api/v1/models", dash.dashScopeModelsEndpoint())
+        assertEquals(
+            "https://llm-abc123.cn-beijing.maas.aliyuncs.com/api/v1/models",
+            workspace.dashScopeModelsEndpoint(),
+        )
+        assertEquals(
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
+            dash.openAiModelsEndpoint(),
+        )
+    }
+
+    @Test
+    fun `full chat completions url still derives both model endpoints`() {
+        val settings = AiSettings(
+            baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        )
+
+        assertEquals("https://dashscope.aliyuncs.com/api/v1/models", settings.dashScopeModelsEndpoint())
+        assertEquals(
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
+            settings.openAiModelsEndpoint(),
+        )
+    }
+
+    @Test
+    fun `generic openai compatible base url only has the models endpoint`() {
+        val settings = AiSettings(baseUrl = "https://api.example.com/v1")
+
+        assertNull(settings.dashScopeModelsEndpoint())
+        assertEquals("https://api.example.com/v1/models", settings.openAiModelsEndpoint())
+        assertNull(AiSettings(baseUrl = "not-a-url").openAiModelsEndpoint())
+    }
 }

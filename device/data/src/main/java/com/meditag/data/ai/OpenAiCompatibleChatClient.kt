@@ -39,7 +39,7 @@ class OpenAiCompatibleChatClient @Inject constructor(
     suspend fun complete(settings: AiSettings, images: List<ByteArray>, prompt: String): String {
         val endpoint = settings.chatEndpoint()
             ?: throw AiRecognitionException("AI 接口地址不正确，请到设置里检查")
-        val requestBody = buildRequestBody(settings.model, images, prompt)
+        val requestBody = buildRequestBody(settings, images, prompt)
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer ${settings.apiKey}")
@@ -79,7 +79,7 @@ class OpenAiCompatibleChatClient @Inject constructor(
         }
     }
 
-    private fun buildRequestBody(model: String, images: List<ByteArray>, prompt: String): String {
+    private fun buildRequestBody(settings: AiSettings, images: List<ByteArray>, prompt: String): String {
         val content = buildJsonArray {
             images.forEach { bytes ->
                 add(
@@ -101,8 +101,10 @@ class OpenAiCompatibleChatClient @Inject constructor(
                 },
             )
         }
+        val temperature = AiSettings.sanitizeTemperature(settings.temperature)
+        val maxTokens = AiSettings.sanitizeMaxTokens(settings.maxTokens)
         return buildJsonObject {
-            put("model", model)
+            put("model", settings.model.trim())
             put(
                 "messages",
                 buildJsonArray {
@@ -114,8 +116,8 @@ class OpenAiCompatibleChatClient @Inject constructor(
                     )
                 },
             )
-            put("temperature", 0)
-            put("max_tokens", MAX_TOKENS)
+            put("temperature", temperature)
+            put("max_tokens", maxTokens)
             put("response_format", buildJsonObject { put("type", "json_object") })
         }.toString()
     }
@@ -138,7 +140,6 @@ class OpenAiCompatibleChatClient @Inject constructor(
     private companion object {
         const val TAG = "MeditagAi"
         const val JPEG_MIME = "image/jpeg"
-        const val MAX_TOKENS = 1200
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

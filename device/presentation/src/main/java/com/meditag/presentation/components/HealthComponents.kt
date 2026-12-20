@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -241,6 +242,7 @@ fun HealthTopBar(
     onBack: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val compact = LocalElderlyCompact.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -252,9 +254,9 @@ fun HealthTopBar(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = ElderlySizes.TitleText,
+                fontSize = if (compact) 32.sp else ElderlySizes.TitleText,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 46.sp,
+                lineHeight = if (compact) 38.sp else 46.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -346,6 +348,7 @@ fun HealthPillButton(
     glyph: HealthGlyph? = null,
     icon: ImageVector? = null,
 ) {
+    val compact = LocalElderlyCompact.current
     val foreground = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     Button(
         onClick = onClick,
@@ -358,14 +361,14 @@ fun HealthPillButton(
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 16.dp),
     ) {
         if (glyph != null) {
-            HealthGlyphIcon(glyph, foreground, size = 26.dp)
-            Spacer(Modifier.width(10.dp))
+            HealthGlyphIcon(glyph, foreground, size = if (compact) 22.dp else 26.dp)
+            Spacer(Modifier.width(if (compact) 6.dp else 10.dp))
         } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(10.dp))
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(if (compact) 22.dp else 26.dp))
+            Spacer(Modifier.width(if (compact) 6.dp else 10.dp))
         }
         Text(
             text = text,
@@ -386,12 +389,13 @@ fun HealthBanner(
     icon: ImageVector? = null,
     glyph: HealthGlyph? = null,
 ) {
+    val compact = LocalElderlyCompact.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(ElderlySizes.ControlRadius))
             .background(containerColor)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -405,7 +409,7 @@ fun HealthBanner(
             color = contentColor,
             fontSize = ElderlySizes.BodyText,
             fontWeight = FontWeight.Medium,
-            lineHeight = 32.sp,
+            lineHeight = if (compact) 28.sp else 32.sp,
         )
     }
 }
@@ -484,11 +488,13 @@ fun HealthFormRow(
     placeholder: String = "",
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    dense: Boolean = false,
+    onFocus: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().height(ElderlySizes.FieldHeight),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 8.dp else 12.dp),
     ) {
         Text(
             text = label,
@@ -509,14 +515,23 @@ fun HealthFormRow(
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.weight(1f).height(ElderlySizes.FieldHeight),
+            modifier = Modifier
+                .weight(1f)
+                .height(ElderlySizes.FieldHeight)
+                .then(
+                    if (onFocus != null) {
+                        Modifier.onFocusChanged { if (it.isFocused) onFocus() }
+                    } else {
+                        Modifier
+                    },
+                ),
             decorationBox = { inner ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(ElderlySizes.ControlRadius))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = if (dense) 8.dp else 16.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {

@@ -1,11 +1,13 @@
 package com.meditag.data.di
 
 import com.meditag.data.ai.AiSettingsStore
+import com.meditag.data.ai.DashScopeDiagnosticsRepository
 import com.meditag.data.auth.StandaloneDeviceAuthRepository
 import com.meditag.data.repository.DirectAiRecognitionRepository
 import com.meditag.data.repository.LocalMedicineRepository
 import com.meditag.data.scan.BarcodeScanner
 import com.meditag.data.scan.ZxingBarcodeScanner
+import com.meditag.domain.repository.AiDiagnosticsRepository
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.AiSettingsRepository
 import com.meditag.domain.repository.DeviceAuthRepository
@@ -69,4 +71,8 @@ object StandaloneModule {
     @Provides
     @Singleton
     fun provideAiRecognitionRepository(impl: DirectAiRecognitionRepository): AiRecognitionRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideAiDiagnosticsRepository(impl: DashScopeDiagnosticsRepository): AiDiagnosticsRepository = impl
 }

@@ -32,16 +32,24 @@ class AiSettingsStore @Inject constructor(
 
     override fun load(): AiSettings {
         val defaults = AiSettings()
+        val storedModel = prefs.getString(KEY_MODEL, defaults.model) ?: defaults.model
         val stored = AiSettings(
             apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
             baseUrl = prefs.getString(KEY_BASE_URL, defaults.baseUrl) ?: defaults.baseUrl,
-            model = prefs.getString(KEY_MODEL, defaults.model) ?: defaults.model,
+            // 旧版默认模型已从百炼目录下线（404），历史配置自动迁移到当前默认视觉模型
+            model = if (storedModel == AiSettings.LEGACY_DEFAULT_MODEL) defaults.model else storedModel,
+            temperature = prefs.getFloat(KEY_TEMPERATURE, defaults.temperature),
+            maxTokens = prefs.getInt(KEY_MAX_TOKENS, defaults.maxTokens),
+        )
+        val safe = stored.copy(
+            temperature = AiSettings.sanitizeTemperature(stored.temperature),
+            maxTokens = AiSettings.sanitizeMaxTokens(stored.maxTokens),
         )
         // 历史/损坏的地址回退默认，避免把非法 URL 带给请求层
-        return if (AiSettings.normalizeBaseUrl(stored.baseUrl) == null) {
-            stored.copy(baseUrl = defaults.baseUrl)
+        return if (AiSettings.normalizeBaseUrl(safe.baseUrl) == null) {
+            safe.copy(baseUrl = defaults.baseUrl)
         } else {
-            stored
+            safe
         }
     }
 
@@ -51,6 +59,8 @@ class AiSettingsStore @Inject constructor(
             .putString(KEY_API_KEY, normalized.apiKey)
             .putString(KEY_BASE_URL, normalized.baseUrl)
             .putString(KEY_MODEL, normalized.model)
+            .putFloat(KEY_TEMPERATURE, normalized.temperature)
+            .putInt(KEY_MAX_TOKENS, normalized.maxTokens)
             .apply()
         return normalized
     }
@@ -60,5 +70,7 @@ class AiSettingsStore @Inject constructor(
         const val KEY_API_KEY = "ai_api_key"
         const val KEY_BASE_URL = "ai_base_url"
         const val KEY_MODEL = "ai_model"
+        const val KEY_TEMPERATURE = "ai_temperature"
+        const val KEY_MAX_TOKENS = "ai_max_tokens"
     }
 }
