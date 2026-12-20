@@ -39,7 +39,7 @@ public record AiProperties(
     }
 
     public int maxImagesOrDefault() {
-        return maxImages > 0 ? maxImages : 4;
+        return maxImages > 0 ? maxImages : 6;
     }
 
     public long maxImageBytesOrDefault() {
@@ -63,6 +63,6 @@ public record AiProperties(
     }
 
     public String promptVersionOrDefault() {
-        return promptVersion == null || promptVersion.isBlank() ? "v1" : promptVersion;
+        return promptVersion == null || promptVersion.isBlank() ? "v2" : promptVersion;
     }
 }

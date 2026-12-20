@@ -16,7 +16,7 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      # 药盒多面照片：单张 10MB、整包 40MB（业务侧再按 8MB/张、4 张校验）
+      # 药盒多面照片：单张 10MB、整包 40MB（业务侧再按 8MB/张、6 张校验）
       max-file-size: 10MB
       max-request-size: 40MB
 
@@ -37,9 +37,10 @@ meditag:
     # 已连通验证的多模态模型（qwen4 系列最新视觉模型）
     model: ${DASHSCOPE_AI_MODEL:qwen4-max}
     # 提示词模板改动必须同步升级版本号，响应会回带，便于追溯
-    prompt-version: ${DASHSCOPE_AI_PROMPT_VERSION:v1}
+    prompt-version: ${DASHSCOPE_AI_PROMPT_VERSION:v2}
     prompt-template: |
-      你是家庭药箱的药品包装识别助手。请从用户上传的药盒照片（可能包含多面）和/或包装码中提取药品信息。
+      你是家庭药箱的药品包装识别助手。请综合用户上传的药盒照片（最多 6 面，覆盖正面、背面、侧面等；
+      其中某面可能带有条形码/追溯码）和/或包装码中提取药品信息。
       只输出一个 JSON 对象，不要输出解释、Markdown 或代码块，字段如下：
       {"name":"药品名称","spec":"规格","producer":"生产厂家","batchNo":"生产批号",
        "productionDate":"生产日期(YYYY-MM)","expiryDate":"有效期至(YYYY-MM)",
@@ -49,7 +50,8 @@ meditag:
       2. 日期一律输出 YYYY-MM；包装上写“有效期至 2027年3月”时输出 2027-03。
       3. confidence 为 0 到 1 的小数，表示本次整体识别可信度。
       4. 只识别包装上真实存在的文字，不根据药名常识补全厂家或日期。
-    max-images: 4
+      5. 综合全部照片的信息合并判断；某面看不清时用其他面的清晰内容补全，不要遗漏条形码/追溯码。
+    max-images: 6
     max-image-bytes: 8388608
     timeout-seconds: 60
     rate-limit:
