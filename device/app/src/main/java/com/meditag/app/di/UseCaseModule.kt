@@ -3,6 +3,7 @@ package com.meditag.app.di
 import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.usecase.BindTag
+import com.meditag.domain.usecase.BuildMedicineAnnouncement
 import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
 import com.meditag.domain.usecase.GetMedicineForRecognition
@@ -51,4 +52,8 @@ object UseCaseModule {
     @Provides
     @ViewModelScoped
     fun providePairDevice(repository: DeviceAuthRepository): PairDevice = PairDevice(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideBuildMedicineAnnouncement(): BuildMedicineAnnouncement = BuildMedicineAnnouncement()
 }

@@ -19,13 +19,27 @@ class ConfirmCandidateTest {
     )
 
     @Test
-    fun `人工确认后生成药品且来源标记为manual`() {
+    fun `人工确认后生成药品且来源标记为ai_candidate`() {
         val medicine = useCase(candidate, confirmedName = "阿莫西林胶囊")
 
         assertEquals("阿莫西林胶囊", medicine.name)
         assertTrue(medicine.id.isNotBlank())
-        assertEquals("manual", medicine.source)
+        assertEquals("ai_candidate", medicine.source)
         assertEquals("04A1B2", medicine.nfcUid)
+    }
+
+    @Test
+    fun `空候选视为纯手工录入标记manual`() {
+        val medicine = useCase(MedicineCandidate(), confirmedName = "手工输入药名")
+
+        assertEquals("manual", medicine.source)
+    }
+
+    @Test
+    fun `显式指定来源时覆盖推断值`() {
+        val medicine = useCase(candidate, confirmedName = "阿莫西林胶囊", source = "manual")
+
+        assertEquals("manual", medicine.source)
     }
 
     @Test

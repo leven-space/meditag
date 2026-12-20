@@ -11,20 +11,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.data.nfc.NfcTagWriter
@@ -35,14 +36,16 @@ import com.meditag.presentation.PairingScreen
 import com.meditag.presentation.PairingViewModel
 import com.meditag.presentation.RecognitionScreen
 import com.meditag.presentation.RecognitionViewModel
+import com.meditag.presentation.ServerSettingsDialog
+import com.meditag.presentation.components.ElderlyScreen
 import com.meditag.presentation.theme.ElderlySizes
 import com.meditag.presentation.theme.ElderlyTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
- * 首页：适老化两入口（录入药品 / 识别药品），大按钮 ≥64dp。碰一碰走 NFC 前台调度：
- * 写标签模式下把标签自身 UID 写入，其余情况读 UID 实时查云端。
+ * 首页：横屏两入口（录入药品 / 识别药品）并排，大按钮 ≥64dp，适配固定在药盒翻盖上的使用姿态。
+ * 碰一碰走 NFC 前台调度：写标签模式下把标签自身 UID 写入，其余情况读 UID 实时查云端。
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -62,15 +65,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 设备不登录：首次使用先配对；已持有令牌则直接进入首页。
-        screen = if (deviceAuthRepository.isPaired()) Screen.HOME else Screen.PAIRING
+        // 设备不登录：首次使用先配对；已持有令牌则回到上次所在页面（横屏重建不丢页面）。
+        screen = restoreScreen(savedInstanceState)
+        lastTagUid = savedInstanceState?.getString(KEY_TAG_UID)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         pendingIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        setContent { ElderlyTheme { AppNavigation() } }
+        setContent {
+            ElderlyTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    AppNavigation()
+                }
+            }
+        }
         handleIntent(intent)
     }
 
@@ -78,6 +91,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SCREEN, screen.name)
+        outState.putString(KEY_TAG_UID, lastTagUid)
     }
 
     override fun onResume() {
@@ -88,6 +107,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         nfcAdapter?.disableForegroundDispatch(this)
+    }
+
+    /** 横屏重建（旋转/分屏）后回到原来的页面；未配对时始终回配对页，避免绕过配对。 */
+    private fun restoreScreen(state: Bundle?): Screen {
+        if (!deviceAuthRepository.isPaired()) return Screen.PAIRING
+        val name = state?.getString(KEY_SCREEN) ?: return Screen.HOME
+        return Screen.entries.firstOrNull { it.name == name } ?: Screen.HOME
     }
 
     /** NFC 事件分流：未配对先去配对；录入页等待写标签时执行写入，否则按碰一碰识别处理。 */
@@ -135,6 +161,7 @@ class MainActivity : ComponentActivity() {
     private fun AppNavigation() {
         val entryState by entryViewModel.uiState.collectAsStateWithLifecycle()
         val recognitionState by recognitionViewModel.uiState.collectAsStateWithLifecycle()
+        val pairingState by pairingViewModel.uiState.collectAsStateWithLifecycle()
 
         // 任一云端调用返回 401 → 令牌被吊销/解绑，立即回到配对页。
         LaunchedEffect(entryState.needsPairing, recognitionState.needsPairing) {
@@ -156,34 +183,56 @@ class MainActivity : ComponentActivity() {
             Screen.HOME -> HomeScreen(
                 onEntry = { screen = Screen.ENTRY },
                 onRecognize = { screen = Screen.RECOGNITION },
+                onServerSettings = pairingViewModel::openServerSettings,
             )
             Screen.ENTRY -> EntryScreen(entryViewModel)
             Screen.RECOGNITION -> RecognitionScreen(
                 viewModel = recognitionViewModel,
                 currentTagUid = { lastTagUid },
-                onBack = { screen = Screen.HOME },
+                onBack = {
+                    recognitionViewModel.stopSpeech()
+                    screen = Screen.HOME
+                },
             )
+        }
+
+        // 已配对后如果服务器 IP 变化，也能从首页直接改地址，不必清数据重装
+        if (pairingState.editingServer) {
+            ServerSettingsDialog(pairingViewModel)
         }
     }
 
     private enum class Screen { PAIRING, HOME, ENTRY, RECOGNITION }
+
+    private companion object {
+        const val KEY_SCREEN = "meditag_screen"
+        const val KEY_TAG_UID = "meditag_last_tag_uid"
+    }
 }
 
 @Composable
-private fun HomeScreen(onEntry: () -> Unit, onRecognize: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(ElderlySizes.Padding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing, Alignment.CenterVertically),
-    ) {
+private fun HomeScreen(
+    onEntry: () -> Unit,
+    onRecognize: () -> Unit,
+    onServerSettings: () -> Unit,
+) {
+    ElderlyScreen {
         Text("安心药盒", style = MaterialTheme.typography.titleLarge)
-        Button(
-            onClick = onEntry,
-            modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
-        ) { Text("录入药品", fontSize = ElderlySizes.BodyText) }
-        Button(
-            onClick = onRecognize,
-            modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
-        ) { Text("识别药品", fontSize = ElderlySizes.BodyText) }
+        Row(
+            modifier = Modifier.fillMaxWidth().widthIn(max = ElderlySizes.ContentMaxWidth),
+            horizontalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
+        ) {
+            Button(
+                onClick = onEntry,
+                modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+            ) { Text("录入药品", fontSize = ElderlySizes.BodyText) }
+            Button(
+                onClick = onRecognize,
+                modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+            ) { Text("识别药品", fontSize = ElderlySizes.BodyText) }
+        }
+        TextButton(onClick = onServerSettings) {
+            Text("服务器设置", fontSize = ElderlySizes.BodyText)
+        }
     }
 }

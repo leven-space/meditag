@@ -9,7 +9,11 @@ import retrofit2.http.Query
 
 /** 联调基址：真机需替换为后台所在局域网 IP；后续改为环境变量/BuildConfig 注入。 */
 object ApiConfig {
-    const val BASE_URL = "http://192.168.31.79:8080/"
+    /** 出厂默认后台地址；运行期可在配对页「服务器设置」中修改，无需重新打包。 */
+    const val DEFAULT_BASE_URL = "http://192.168.31.79:8080"
+
+    /** Retrofit 只做路径拼接，真实 host 由 BaseUrlInterceptor 在运行时替换。 */
+    const val RETROFIT_PLACEHOLDER = "http://localhost/"
 }
 
 /**

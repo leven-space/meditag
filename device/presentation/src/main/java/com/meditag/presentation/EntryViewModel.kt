@@ -25,6 +25,8 @@ class EntryViewModel @Inject constructor(
     data class UiState(
         val name: String = "",
         val nameFromAi: Boolean = false,
+        /** 保留 AI 候选原值：确认入库时据此标记 source=ai_candidate，而不是写死 manual。 */
+        val aiCandidate: MedicineCandidate? = null,
         val productionDate: String = "",
         val expiryDate: String = "",
         val saving: Boolean = false,
@@ -52,6 +54,7 @@ class EntryViewModel @Inject constructor(
         copy(
             name = candidate.name.orEmpty(),
             nameFromAi = !candidate.name.isNullOrBlank(),
+            aiCandidate = candidate,
             productionDate = candidate.productionDate.orEmpty(),
             expiryDate = candidate.expiryDate.orEmpty(),
             error = null,
@@ -69,7 +72,7 @@ class EntryViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = try {
                 val saved = registerMedicine(
-                    candidate = MedicineCandidate(),
+                    candidate = s.aiCandidate ?: MedicineCandidate(),
                     confirmedName = s.name,
                     confirmedProductionDate = s.productionDate.ifBlank { null },
                     confirmedExpiryDate = s.expiryDate.ifBlank { null },

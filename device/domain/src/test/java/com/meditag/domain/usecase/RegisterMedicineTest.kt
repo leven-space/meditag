@@ -37,6 +37,16 @@ class RegisterMedicineTest {
         assertEquals("人工确认药名", result.medicine.name)
         assertEquals("pack-1", result.packId)
         assertEquals("人工确认药名", repo.saved?.name)
+        assertEquals("ai_candidate", result.medicine.source)
+    }
+
+    @Test
+    fun `空候选建档标记manual`() = runBlocking {
+        val repo = FakeRepo()
+        val useCase = RegisterMedicine(repo)
+
+        val result = useCase(MedicineCandidate(), confirmedName = "手工药名")
+
         assertEquals("manual", result.medicine.source)
     }
 

@@ -2,6 +2,7 @@ package com.meditag.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meditag.domain.config.ServerConfigRepository
 import com.meditag.domain.repository.DeviceNotBoundException
 import com.meditag.domain.usecase.PairDevice
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +17,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PairingViewModel @Inject constructor(
     private val pairDevice: PairDevice,
+    private val serverConfig: ServerConfigRepository,
 ) : ViewModel() {
 
     data class UiState(
@@ -23,9 +25,16 @@ class PairingViewModel @Inject constructor(
         val pairing: Boolean = false,
         val error: String? = null,
         val paired: Boolean = false,
+        val serverUrl: String = "",
+        val serverUrlDraft: String = "",
+        val editingServer: Boolean = false,
+        val serverError: String? = null,
+        val serverSaved: Boolean = false,
     )
 
-    private val _uiState = MutableStateFlow(UiState())
+    private val _uiState = MutableStateFlow(
+        UiState(serverUrl = serverConfig.baseUrl(), serverUrlDraft = serverConfig.baseUrl()),
+    )
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     /** 只保留数字，最多 6 位，避免老人误输入字母。 */
@@ -36,9 +45,10 @@ class PairingViewModel @Inject constructor(
         )
     }
 
-    /** 每次进入配对页时重置，避免上次 success 状态把用户直接带回首页。 */
+    /** 每次进入配对页时重置（保留后台地址），避免上次 success 状态把用户直接带回首页。 */
     fun reset() {
-        _uiState.value = UiState()
+        val url = serverConfig.baseUrl()
+        _uiState.value = UiState(serverUrl = url, serverUrlDraft = url)
     }
 
     fun pair(model: String) {
@@ -59,6 +69,39 @@ class PairingViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.value.copy(pairing = false, error = "网络异常，请重试")
             }
+        }
+    }
+
+    fun openServerSettings() {
+        _uiState.value = _uiState.value.copy(
+            editingServer = true,
+            serverUrlDraft = _uiState.value.serverUrl,
+            serverError = null,
+            serverSaved = false,
+        )
+    }
+
+    fun dismissServerSettings() {
+        _uiState.value = _uiState.value.copy(editingServer = false, serverError = null)
+    }
+
+    fun onServerUrlChange(value: String) {
+        _uiState.value = _uiState.value.copy(serverUrlDraft = value, serverError = null)
+    }
+
+    /** 保存后台地址；非法地址留在弹窗内提示，合法则立即生效。 */
+    fun saveServerUrl() {
+        val saved = serverConfig.save(_uiState.value.serverUrlDraft)
+        _uiState.value = if (saved == null) {
+            _uiState.value.copy(serverError = "请输入 http(s)://IP:端口，例如 http://192.168.1.10:8080")
+        } else {
+            _uiState.value.copy(
+                serverUrl = saved,
+                serverUrlDraft = saved,
+                editingServer = false,
+                serverError = null,
+                serverSaved = true,
+            )
         }
     }
 }
