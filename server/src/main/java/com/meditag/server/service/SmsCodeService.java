@@ -8,7 +8,6 @@ import com.meditag.server.repository.SmsCodeRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +20,8 @@ import java.util.UUID;
 
 /**
  * 短信验证码：5 分钟有效、一次性、错误 5 次作废。
- * 未接真实短信通道时以日志模拟；仅当显式开启 expose-code 时把验证码回给调用方（生产必须关闭）。
+ * 未接真实短信通道时以日志模拟；固定验证码开关/码值实时读取配置中心（热生效）；
+ * 仅当环境变量显式开启 expose-code 时把验证码回给调用方（生产必须关闭）。
  */
 @Service
 @RequiredArgsConstructor
@@ -34,9 +34,7 @@ public class SmsCodeService {
 
     private final SmsCodeRepository repository;
     private final Clock clock;
-
-    @Value("${meditag.sms.expose-code:false}")
-    private boolean exposeCode;
+    private final RuntimeConfigService runtimeConfig;
 
     @Transactional
     public SmsCodeResponse send(String phone, String scene) {
@@ -49,7 +47,11 @@ public class SmsCodeService {
             }
         });
 
-        String code = TokenCodec.newNumericCode();
+        boolean fixedCodeEnabled = runtimeConfig.smsFixedCodeEnabled();
+        String fixedCode = runtimeConfig.smsFixedCode();
+        String code = fixedCodeEnabled && fixedCode != null && fixedCode.matches("\\d{6}")
+                ? fixedCode
+                : TokenCodec.newNumericCode();
         repository.save(SmsCode.builder()
                 .id(UUID.randomUUID().toString())
                 .phone(phone)
@@ -60,8 +62,9 @@ public class SmsCodeService {
                 .attempts(0)
                 .build());
 
-        log.info("短信验证码已生成 phone={} scene={}（模拟通道，未真实发送）", mask(phone), scene);
-        return new SmsCodeResponse(true, TTL.getSeconds(), exposeCode ? code : null);
+        log.info("短信验证码已生成 phone={} scene={}（模拟通道，未真实发送；固定码模式={}）",
+                mask(phone), scene, fixedCodeEnabled);
+        return new SmsCodeResponse(true, TTL.getSeconds(), runtimeConfig.smsExposeCode() ? code : null);
     }
 
     /** 校验并消费验证码；失败抛出 400 INVALID_SMS_CODE。 */

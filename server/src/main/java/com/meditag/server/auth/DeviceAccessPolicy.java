@@ -10,6 +10,7 @@ public final class DeviceAccessPolicy {
 
     private static final Set<String> ALLOWED = Set.of(
             "GET /api/v1/resolve",
+            "GET /api/v1/speech",
             "POST /api/v1/medicines",
             "POST /api/v1/packs",
             "POST /api/v1/tags/bind",

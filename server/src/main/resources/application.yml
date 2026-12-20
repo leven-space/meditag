@@ -8,24 +8,63 @@ spring:
     password:
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
-  # 本地/测试用 H2；Postgres 由 postgres profile 开启 Flyway 并改为 validate
+  # 本地 H2 与 Postgres 都走 Flyway，保证表结构与默认管理员一致
   flyway:
-    enabled: false
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      # 药盒多面照片：单张 10MB、整包 40MB（业务侧再按 8MB/张、4 张校验）
+      max-file-size: 10MB
+      max-request-size: 40MB
 
 server:
   port: 8080
 
-# 云端 AI（百炼）配置：Key 只通过环境变量注入，绝不写入代码或仓库
+# 云端 AI（百炼）配置：配置中心数据库值优先（热生效），环境变量/下列默认值兜底
 meditag:
+  security:
+    # 密钥加密主密钥：只从环境变量注入，不落库、不进代码；未配置时无法保存/解密数据库密钥
+    master-key: ${MEDTAG_MASTER_KEY:}
   ai:
-    # Key 只通过环境变量注入；未配置时 AI 代理返回 503，不影响其余接口
+    # 环境变量兜底 Key；后台配置中心录入的加密密钥优先。未配置时 AI 代理返回 503
     api-key: ${DASHSCOPE_API_KEY:}
-    endpoint: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+    # 业务空间专属 Host（OpenAI 兼容入口 + DashScope 入口共用）
+    base-url: ${DASHSCOPE_BASE_URL:https://llm-blniids10vkcmr04.cn-beijing.maas.aliyuncs.com}
+    chat-path: ${DASHSCOPE_CHAT_PATH:/compatible-mode/v1/chat/completions}
+    # 已连通验证的多模态模型（qwen4 系列最新视觉模型）
+    model: ${DASHSCOPE_AI_MODEL:qwen4-max}
+    # 提示词模板改动必须同步升级版本号，响应会回带，便于追溯
+    prompt-version: ${DASHSCOPE_AI_PROMPT_VERSION:v1}
+    prompt-template: |
+      你是家庭药箱的药品包装识别助手。请从用户上传的药盒照片（可能包含多面）和/或包装码中提取药品信息。
+      只输出一个 JSON 对象，不要输出解释、Markdown 或代码块，字段如下：
+      {"name":"药品名称","spec":"规格","producer":"生产厂家","batchNo":"生产批号",
+       "productionDate":"生产日期(YYYY-MM)","expiryDate":"有效期至(YYYY-MM)",
+       "traceCode":"追溯码/条码","confidence":0.0}
+      规则：
+      1. 识别不到的字段填 null，绝不猜测或编造；图片模糊时 confidence 不得超过 0.5。
+      2. 日期一律输出 YYYY-MM；包装上写“有效期至 2027年3月”时输出 2027-03。
+      3. confidence 为 0 到 1 的小数，表示本次整体识别可信度。
+      4. 只识别包装上真实存在的文字，不根据药名常识补全厂家或日期。
+    max-images: 4
+    max-image-bytes: 8388608
+    timeout-seconds: 60
+    rate-limit:
+      max-requests: 10
+      window-seconds: 60
+    # 碰一碰语音播报（DashScope 同步语音合成）：模型与音色可按需覆盖
+    speech-endpoint: ${DASHSCOPE_TTS_ENDPOINT:https://llm-blniids10vkcmr04.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation}
+    speech-model: ${DASHSCOPE_TTS_MODEL:qwen3-tts-flash}
+    speech-voice: ${DASHSCOPE_TTS_VOICE:Cherry}
   # 短信验证码：未接真实通道时以日志模拟；生产禁止回显验证码
   sms:
     expose-code: ${SMS_EXPOSE_CODE:false}
+    # 联调固定验证码：默认开启，登录/注册统一 888888；上线前设 SMS_FIXED_CODE_ENABLED=false
+    fixed-code-enabled: ${SMS_FIXED_CODE_ENABLED:true}
+    fixed-code: ${SMS_FIXED_CODE:888888}
   # 网页会话 Cookie：生产 HTTPS 下必须开启 Secure
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:false}

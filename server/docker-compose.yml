@@ -1,0 +1,38 @@
+# 一键起后台 + Postgres（Flyway 自动建表并写入默认管理员）
+# 用法：在 server/ 目录执行 docker compose up -d --build
+# 上线前务必修改 DB_PASSWORD，并把 SMS_FIXED_CODE_ENABLED 设为 false
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: meditag
+      POSTGRES_USER: meditag
+      POSTGRES_PASSWORD: "${DB_PASSWORD:-meditag}"
+    volumes:
+      - meditag-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meditag -d meditag"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: "jdbc:postgresql://db:5432/meditag"
+      DB_USER: meditag
+      DB_PASSWORD: "${DB_PASSWORD:-meditag}"
+      SMS_FIXED_CODE_ENABLED: "${SMS_FIXED_CODE_ENABLED:-true}"
+      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-false}"
+      WEB_ALLOWED_ORIGINS: "${WEB_ALLOWED_ORIGINS:-http://localhost:5173}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  meditag-pg:

@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * P0 端到端：注册 → 登录态访问 → 生成配对码 → 设备换令牌 → 设备查询/越权。
  * 覆盖认证拦截器、租户上下文与设备白名单在真实 MVC 链路上的行为。
  */
-@SpringBootTest(properties = "meditag.sms.expose-code=true")
+@SpringBootTest(properties = {"meditag.sms.expose-code=true", "meditag.sms.fixed-code-enabled=true"})
 @AutoConfigureMockMvc
 class AuthFlowIntegrationTest {
 
@@ -66,7 +66,7 @@ class AuthFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phone\":\"" + phone + "\",\"scene\":\"register\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.debugCode").isNotEmpty())
+                .andExpect(jsonPath("$.debugCode").value("888888"))
                 .andReturn();
         String code = JsonPath.read(sms.getResponse().getContentAsString(), "$.debugCode");
 

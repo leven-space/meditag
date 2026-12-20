@@ -10,11 +10,12 @@ public record UserView(
         String nickname,
         String status,
         Instant createdAt,
-        Instant lastLoginAt
+        Instant lastLoginAt,
+        boolean admin
 ) {
     public static UserView of(AppUser user) {
         return new UserView(user.getId(), maskPhone(user.getPhone()), user.getNickname(),
-                user.getStatus(), user.getCreatedAt(), user.getLastLoginAt());
+                user.getStatus(), user.getCreatedAt(), user.getLastLoginAt(), user.isAdmin());
     }
 
     private static String maskPhone(String phone) {

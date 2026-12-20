@@ -24,6 +24,10 @@ public class AppUser {
     /** active / disabled */
     private String status;
 
+    /** 最小管理员标记：仅控制配置中心访问，不做角色矩阵。 */
+    @Column(name = "is_admin", nullable = false)
+    private boolean admin;
+
     private Instant createdAt;
     private Instant lastLoginAt;
 }
