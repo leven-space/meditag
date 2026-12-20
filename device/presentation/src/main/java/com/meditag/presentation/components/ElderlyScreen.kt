@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,11 +23,11 @@ import androidx.compose.ui.Modifier
 import com.meditag.presentation.theme.ElderlySizes
 
 /**
- * 横屏适老化页面骨架（四页共用）：
+ * iPhone 健康风格横屏页面骨架（四页共用）：
  * 1. 系统栏/刘海安全区内边距；
  * 2. imePadding 键盘避让（配合清单里的 adjustResize）；
- * 3. 滚动兜底：内容超过一屏时可滑动，避免上下两端被裁切；
- * 4. 内容不足一屏时垂直居中，横屏下不会全挤在顶部。
+ * 3. 滚动兜底：小高度横屏内容超过一屏时可滑动，不裁切主按钮；
+ * 4. 内容顶部对齐、居中收窄到 ContentMaxWidth，保持 iOS 大标题页的阅读起点一致。
  */
 @Composable
 fun ElderlyScreen(
@@ -44,12 +45,14 @@ fun ElderlyScreen(
         val viewportHeight = maxHeight
         Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .widthIn(max = ElderlySizes.ContentMaxWidth)
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight)
-                .padding(ElderlySizes.Padding),
+                .padding(horizontal = ElderlySizes.Padding, vertical = ElderlySizes.VerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing, Alignment.Top),
             content = content,
         )
     }

@@ -1,38 +1,58 @@
 package com.meditag.domain.theme
 
 /**
- * 深色高端医疗配色常量（纯 JVM，ARGB Long，不依赖 Android Color）。
+ * iPhone 健康风格浅色配色常量（纯 JVM，ARGB Long，不依赖 Android Color）。
  *
  * presentation 层把这些值转成 androidx.compose.ui.graphics.Color，保证「设计—实现—测试」单一色值来源。
- * 每个前景色对三层深色背景的对比度均 ≥4.5:1，由 ColorContrastTest 守门。
+ * 版面为 iOS 分组浅灰底 + 纯白卡片；主色沿用品牌 Teal，健康红专用于「识别」；状态色配浅底深字。
+ * 所有正文/按钮/状态文字组合的对比度 ≥4.5:1，由 ColorContrastTest 守门。
  */
 object ElderlyPalette {
-    // 背景分层：不是纯黑，降低眩光；surface 逐层提亮形成卡片层次
-    val Background = 0xFF121A1A.toLong()
-    val Surface = 0xFF1E2A2A.toLong()
-    val SurfaceVariant = 0xFF2A3A38.toLong()
+    // 版面：iOS 分组浅灰底 + 纯白卡片 + 输入槽
+    val Background = 0xFFF2F2F7.toLong()
+    val Surface = 0xFFFFFFFF.toLong()
+    val SurfaceVariant = 0xFFE9E9EE.toLong()
+    val Separator = 0xFFE5E5EA.toLong()
 
-    // 主色：亮医疗 teal，深底上醒目；按钮文字用深色保证对比
-    val Primary = 0xFF4DD0C1.toLong()
-    val OnPrimary = 0xFF0A1414.toLong()
-    val PrimaryContainer = 0xFF00695C.toLong()
-    val OnPrimaryContainer = 0xFFB8F5E9.toLong()
+    // 主色：品牌 Teal（胶囊主色），白字对比 4.71:1
+    val Primary = 0xFF047F92.toLong()
+    val OnPrimary = 0xFFFFFFFF.toLong()
+    val PrimaryContainer = 0xFFDDF1F4.toLong()
+    val OnPrimaryContainer = 0xFF0B4F5C.toLong()
 
-    // 强调色：暖橙，与主 teal 同源的「临期」语义
-    val Secondary = 0xFFFFB74D.toLong()
-    val OnSecondary = 0xFF2B1600.toLong()
+    // 辅助色：健康红玫瑰，专用于「识别药品」徽章与结果页状态环，白字对比 6.29:1
+    val Rose = 0xFFBE123C.toLong()
+    val OnRose = 0xFFFFFFFF.toLong()
+    val RoseSoft = 0xFFFFE4E6.toLong()
+    val OnRoseSoft = 0xFF9F1239.toLong()
 
-    // 正文与轮廓
-    val OnSurface = 0xFFE8F1EF.toLong()
-    val OnSurfaceVariant = 0xFFBCC9C5.toLong()
-    val Outline = 0xFF7E918C.toLong()
+    // 正文与轮廓（对 背景/卡片/输入槽 三底均 ≥4.5:1）
+    val OnSurface = 0xFF1C1C1E.toLong()
+    val OnSurfaceVariant = 0xFF636366.toLong()
+    val Outline = 0xFFC7C7CC.toLong()
 
-    // 语义状态色（深底适配，实测对比度见 design.md）
-    val Valid = 0xFF66BB6A.toLong()
-    val Expiring = 0xFFFFB74D.toLong()
-    val Expired = 0xFFFF8A80.toLong()
-    val Unknown = 0xFF90A4AE.toLong()
-    val Error = 0xFFFF8A80.toLong()
+    // 语义状态色：实色用于圆形徽章（白图标 ≥4.5:1），浅底深字用于提示条（≥4.5:1）
+    val Valid = 0xFF1F7A34.toLong()
+    val OnValid = 0xFFFFFFFF.toLong()
+    val ValidSoft = 0xFFE6F4EA.toLong()
+    val OnValidSoft = 0xFF14532D.toLong()
+
+    val Expiring = 0xFFB45309.toLong()
+    val OnExpiring = 0xFFFFFFFF.toLong()
+    val ExpiringSoft = 0xFFFFF1E0.toLong()
+    val OnExpiringSoft = 0xFF7A3A00.toLong()
+
+    val Expired = 0xFFC81E1E.toLong()
+    val OnExpired = 0xFFFFFFFF.toLong()
+    val ExpiredSoft = 0xFFFFE8EA.toLong()
+    val OnExpiredSoft = 0xFF8E0010.toLong()
+
+    val Unknown = 0xFF5C5C61.toLong()
+    val OnUnknown = 0xFFFFFFFF.toLong()
+    val UnknownSoft = 0xFFECECF0.toLong()
+    val OnUnknownSoft = 0xFF3A3A3C.toLong()
+
+    val Error = 0xFFC81E1E.toLong()
 
     /** 便于测试失败信息里打印十六进制色值。 */
     fun hex(argb: Long): String = "#${(argb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')}"

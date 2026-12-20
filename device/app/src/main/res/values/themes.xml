@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Meditag" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Meditag" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- iPhone 健康风格浅色底：状态栏融入画布，深色图标保证可读 -->
+        <item name="android:statusBarColor">@color/health_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/health_background</item>
+    </style>
 </resources>

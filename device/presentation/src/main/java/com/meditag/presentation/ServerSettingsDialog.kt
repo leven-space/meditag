@@ -3,18 +3,21 @@ package com.meditag.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.meditag.presentation.theme.ElderlyColors
-import com.meditag.presentation.theme.ElderlySizes
+import com.meditag.presentation.components.HealthFormRow
+import com.meditag.presentation.components.HealthPillButton
 
-/** 后台地址设置弹窗：配对页与首页共用，换 IP 时随时可改。 */
+/** 后台地址设置弹窗：Health 风格 28dp 圆角白卡 + 分组输入槽 + 胶囊按钮。 */
 @Composable
 fun ServerSettingsDialog(viewModel: PairingViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -24,36 +27,53 @@ fun ServerSettingsDialog(viewModel: PairingViewModel) {
 
     AlertDialog(
         onDismissRequest = viewModel::dismissServerSettings,
-        title = { Text("后台服务器地址") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "后台服务器地址",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing)) {
-                OutlinedTextField(
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HealthFormRow(
+                    label = "地址",
                     value = state.serverUrlDraft,
                     onValueChange = viewModel::onServerUrlChange,
-                    label = { Text("地址") },
-                    placeholder = { Text("http://192.168.1.10:8080") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "http://192.168.1.10:8080",
                 )
                 Text(
-                    "只填 http(s)://IP:端口，不要带路径",
-                    fontSize = ElderlySizes.BodyText,
-                    color = ElderlyColors.Unknown,
+                    text = "只填 http(s)://IP:端口，不要带路径",
+                    fontSize = 24.sp,
+                    lineHeight = 32.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 state.serverError?.let {
-                    Text(it, fontSize = ElderlySizes.BodyText, color = ElderlyColors.Error)
+                    Text(
+                        text = it,
+                        fontSize = 24.sp,
+                        lineHeight = 32.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = viewModel::saveServerUrl) {
-                Text("保存", fontSize = ElderlySizes.BodyText)
-            }
+            HealthPillButton(
+                text = "保存",
+                onClick = viewModel::saveServerUrl,
+            )
         },
         dismissButton = {
-            TextButton(onClick = viewModel::dismissServerSettings) {
-                Text("取消", fontSize = ElderlySizes.BodyText)
-            }
+            HealthPillButton(
+                text = "取消",
+                onClick = viewModel::dismissServerSettings,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            )
         },
     )
 }

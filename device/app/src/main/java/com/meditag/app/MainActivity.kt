@@ -19,17 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,13 +34,12 @@ import com.meditag.data.nfc.NfcTagWriter
 import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.presentation.EntryScreen
 import com.meditag.presentation.EntryViewModel
+import com.meditag.presentation.HomeScreen
 import com.meditag.presentation.PairingScreen
 import com.meditag.presentation.PairingViewModel
 import com.meditag.presentation.RecognitionScreen
 import com.meditag.presentation.RecognitionViewModel
 import com.meditag.presentation.ServerSettingsDialog
-import com.meditag.presentation.components.ElderlyScreen
-import com.meditag.presentation.theme.ElderlySizes
 import com.meditag.presentation.theme.ElderlyTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.ByteArrayOutputStream
@@ -313,32 +304,5 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val KEY_SCREEN = "meditag_screen"
         const val KEY_TAG_UID = "meditag_last_tag_uid"
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    onEntry: () -> Unit,
-    onRecognize: () -> Unit,
-    onServerSettings: () -> Unit,
-) {
-    ElderlyScreen {
-        Text("安心药盒", style = MaterialTheme.typography.titleLarge)
-        Row(
-            modifier = Modifier.fillMaxWidth().widthIn(max = ElderlySizes.ContentMaxWidth),
-            horizontalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
-        ) {
-            Button(
-                onClick = onEntry,
-                modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
-            ) { Text("录入药品", fontSize = ElderlySizes.BodyText) }
-            Button(
-                onClick = onRecognize,
-                modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
-            ) { Text("识别药品", fontSize = ElderlySizes.BodyText) }
-        }
-        TextButton(onClick = onServerSettings) {
-            Text("服务器设置", fontSize = ElderlySizes.BodyText)
-        }
     }
 }

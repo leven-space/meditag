@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 自适应图标背景：与 Logo 画布一致的白底，见 docs/assets/brand/ -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- 与 domain ElderlyPalette.Background 对齐的 iOS 分组浅灰底 -->
+    <color name="health_background">#F2F2F7</color>
+</resources>

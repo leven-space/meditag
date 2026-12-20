@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>安心药盒 · iPhone 健康风格设备 UI 预览</title>
+<style>
+  :root {
+    --bg: #F2F2F7;
+    --surface: #FFFFFF;
+    --variant: #E9E9EE;
+    --separator: #E5E5EA;
+    --on-surface: #1C1C1E;
+    --on-variant: #636366;
+    --outline: #C7C7CC;
+    --primary: #047F92;
+    --primary-soft: #DDF1F4;
+    --on-primary-soft: #0B4F5C;
+    --rose: #BE123C;
+    --rose-soft: #FFE4E6;
+    --on-rose-soft: #9F1239;
+    --valid: #1F7A34;
+    --valid-soft: #E6F4EA;
+    --on-valid-soft: #14532D;
+    --expiring: #B45309;
+    --expiring-soft: #FFF1E0;
+    --on-expiring-soft: #7A3A00;
+    --expired: #C81E1E;
+    --expired-soft: #FFE8EA;
+    --on-expired-soft: #8E0010;
+    --unknown: #5C5C61;
+    --unknown-soft: #ECECF0;
+    --on-unknown-soft: #3A3A3C;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #E4E6EC;
+    color: var(--on-surface);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+    padding: 28px 24px 56px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page-title { max-width: 1000px; margin: 0 auto 6px; font-size: 26px; font-weight: 700; }
+  .page-sub { max-width: 1000px; margin: 0 auto 22px; font-size: 15px; color: #4A4A52; line-height: 1.6; }
+  .board { display: flex; flex-direction: column; gap: 26px; align-items: center; }
+  .item { width: 100%; max-width: 1000px; }
+  .item-label { font-size: 15px; font-weight: 600; color: #3A3A42; margin: 0 0 8px 4px; }
+  .item-label span { font-weight: 400; color: #6A6A74; margin-left: 8px; }
+
+  /* 设备画框：横屏 ~986×443dp 的等比缩放示意 */
+  .device {
+    width: 100%;
+    max-width: 1000px;
+    height: 452px;
+    background: var(--bg);
+    border-radius: 30px;
+    border: 10px solid #101114;
+    padding: 14px 20px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(20, 24, 40, .18);
+  }
+  .screen { width: 100%; height: 100%; display: flex; flex-direction: column; }
+
+  .topbar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex: none; }
+  .topbar .titles { flex: 1; min-width: 0; }
+  .h1 { font-size: 40px; font-weight: 700; line-height: 46px; letter-spacing: -0.5px; }
+  .sub { font-size: 24px; line-height: 30px; color: var(--on-variant); }
+  .circle-btn {
+    width: 64px; height: 64px; border-radius: 50%; background: var(--surface);
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .back-pill {
+    height: 64px; border-radius: 999px; background: var(--surface);
+    display: flex; align-items: center; gap: 2px; padding: 0 18px 0 12px;
+    font-size: 24px; font-weight: 600; flex: none;
+  }
+  .back-pill svg { width: 30px; height: 30px; }
+
+  .card {
+    background: var(--surface);
+    border-radius: 22px;
+    padding: 20px;
+  }
+  .row { display: flex; gap: 16px; }
+  .grow { flex: 1; min-width: 0; }
+  .badge {
+    width: 60px; height: 60px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .badge.sm { width: 56px; height: 56px; }
+  .badge svg { width: 32px; height: 32px; }
+  .badge.teal { background: var(--primary); }
+  .badge.rose { background: var(--rose); }
+  .badge.valid { background: var(--valid); }
+  .badge.expired { background: var(--expired); }
+
+  .pill {
+    height: 64px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+    gap: 10px; font-size: 24px; font-weight: 600; padding: 0 18px; white-space: nowrap;
+  }
+  .pill svg { width: 26px; height: 26px; flex: none; }
+  .pill.primary { background: var(--primary); color: #fff; }
+  .pill.rose { background: var(--rose); color: #fff; }
+  .pill.neutral { background: var(--variant); color: var(--on-surface); }
+  .pill.disabled { background: var(--variant); color: var(--on-variant); }
+
+  .banner {
+    display: flex; align-items: center; gap: 10px;
+    border-radius: 16px; padding: 12px 16px;
+    font-size: 24px; font-weight: 500; line-height: 32px;
+  }
+  .banner svg { width: 26px; height: 26px; flex: none; }
+  .banner.teal { background: var(--primary-soft); color: var(--on-primary-soft); }
+  .banner.valid { background: var(--valid-soft); color: var(--on-valid-soft); }
+  .banner.expiring { background: var(--expiring-soft); color: var(--on-expiring-soft); }
+  .banner.expired { background: var(--expired-soft); color: var(--on-expired-soft); }
+  .banner.unknown { background: var(--unknown-soft); color: var(--on-unknown-soft); }
+
+  /* 首页 */
+  .home-cards { display: flex; gap: 16px; margin-bottom: 16px; }
+  .action-card { flex: 1; display: flex; flex-direction: column; gap: 12px; cursor: pointer; }
+  .action-head { display: flex; align-items: center; gap: 14px; }
+  .action-title { font-size: 30px; font-weight: 700; line-height: 36px; }
+  .action-desc { font-size: 24px; line-height: 30px; color: var(--on-variant); margin-top: 2px; }
+  .action-link { display: flex; align-items: center; gap: 2px; font-size: 26px; font-weight: 600; height: 34px; }
+  .action-link svg { width: 28px; height: 28px; }
+
+  /* 配对页 */
+  .pair-grid { display: flex; gap: 20px; align-items: center; flex: 1; }
+  .brand-row { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .brand-mark {
+    width: 72px; height: 72px; border-radius: 20px; background: var(--primary);
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .brand-mark svg { width: 42px; height: 42px; }
+  .step { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  .step-num {
+    width: 44px; height: 44px; border-radius: 50%; color: #fff;
+    font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .step-text { font-size: 24px; line-height: 32px; padding-top: 4px; }
+  .muted { color: var(--on-variant); font-size: 24px; line-height: 32px; }
+  .code-field {
+    height: 80px; border-radius: 18px; background: var(--variant);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 40px; font-weight: 700; letter-spacing: 10px; color: var(--on-surface);
+  }
+  .code-field.empty { font-size: 26px; font-weight: 400; letter-spacing: 0; color: var(--on-variant); }
+  .text-btn { height: 64px; display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--on-variant); }
+
+  /* 录入页 */
+  .entry-grid { display: flex; gap: 16px; align-items: flex-start; flex: 1; min-height: 0; }
+  .col-left { flex: 1.04; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col-right { flex: .96; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .ai-head { display: flex; align-items: center; gap: 14px; }
+  .ai-count { font-size: 30px; font-weight: 700; color: var(--primary); margin-left: auto; }
+  .seg { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .seg span { flex: 1; height: 10px; border-radius: 999px; background: var(--variant); }
+  .seg span.on { background: var(--primary); }
+  .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+  .btn-row .pill { flex: 1; }
+  .btn-row .pill.w125 { flex: 1.25; }
+
+  .form-card { padding: 12px 18px; }
+  .form-row { display: flex; align-items: center; gap: 12px; height: 64px; }
+  .form-label { font-size: 24px; font-weight: 500; color: var(--on-variant); white-space: nowrap; }
+  .input {
+    flex: 1; height: 64px; border-radius: 16px; background: var(--variant);
+    display: flex; align-items: center; padding: 0 16px;
+    font-size: 24px; font-weight: 500; white-space: nowrap; overflow: hidden;
+  }
+  .input.placeholder { color: var(--on-variant); font-weight: 400; }
+  .divider { height: 1px; background: var(--separator); }
+  .form-card .pill { margin-top: 12px; }
+
+  /* 识别页 */
+  .rec-grid { display: flex; gap: 16px; align-items: flex-start; flex: 1; }
+  .rec-left { flex: 1.08; min-width: 0; }
+  .rec-right { flex: .92; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .ring-wrap { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; }
+  .ring { width: 112px; height: 112px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+  .ring svg { width: 44px; height: 44px; }
+  .med-name { font-size: 40px; font-weight: 700; line-height: 46px; }
+  .med-expiry { display: flex; align-items: center; gap: 6px; font-size: 24px; color: var(--on-variant); margin-top: 6px; }
+  .med-expiry svg { width: 24px; height: 24px; }
+  .empty-ring {
+    width: 116px; height: 116px; border-radius: 50%; border: 14px solid var(--rose-soft);
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .empty-ring svg { width: 46px; height: 46px; }
+  .empty-title { font-size: 34px; font-weight: 700; line-height: 42px; }
+  .spinner {
+    width: 44px; height: 44px; border-radius: 50%; flex: none;
+    border: 5px solid var(--variant); border-top-color: var(--primary);
+  }
+  .caption { font-size: 15px; color: #6A6A74; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<h1 class="page-title">安心药盒 · 设备端 UI 重构（iPhone 健康风格）</h1>
+<p class="page-sub">
+  静态视觉预览：1px = 1dp，画框按横屏 ~986×443dp 手机等比示意。真实实现为 Jetpack Compose，色值与尺寸来自
+  <code>ElderlyPalette</code> / <code>ElderlySizes</code>，经 <code>ColorContrastTest</code> 与 <code>ElderlySizesTest</code> 守门。
+</p>
+
+<!-- 复用符号 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="g-capsule" viewBox="0 0 24 24">
+      <g transform="rotate(-45 12 12)" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+        <rect x="3.4" y="8" width="17.2" height="8" rx="4" />
+        <line x1="12" y1="8.2" x2="12" y2="15.8" />
+      </g>
+    </symbol>
+    <symbol id="g-camera" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.6" y="7.6" width="18.8" height="12.6" rx="3.4" />
+        <circle cx="12" cy="14" r="3.5" />
+        <path d="M8.6 7.6 L9.8 5 H14.2 L15.4 7.6" />
+      </g>
+    </symbol>
+    <symbol id="g-contactless" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+        <circle cx="5.8" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        <path d="M10 7.2 A6.8 6.8 0 0 1 10 16.8" />
+        <path d="M13.4 4.2 A11 11 0 0 1 13.4 19.8" />
+        <path d="M16.8 1.6 A15 15 0 0 1 16.8 22.4" />
+      </g>
+    </symbol>
+    <symbol id="g-speaker" viewBox="0 0 24 24">
+      <path d="M3.4 9.6 H7.6 L12 5.6 V18.4 L7.6 14.4 H3.4 Z" fill="currentColor" />
+      <g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+        <path d="M15.2 8.6 A5 5 0 0 1 15.2 15.4" />
+        <path d="M17.8 6 A8.6 8.6 0 0 1 17.8 18" />
+      </g>
+    </symbol>
+    <symbol id="g-tag" viewBox="0 0 24 24">
+      <g transform="rotate(45 12 12)" fill="none" stroke="currentColor" stroke-width="2.1">
+        <rect x="6" y="6" width="12" height="12" rx="3" />
+        <circle cx="8.8" cy="8.8" r="1.4" fill="currentColor" stroke="none" />
+      </g>
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-1.7-1l-.3-2.5h-4l-.3 2.5a7.6 7.6 0 0 0-1.7 1l-2.3-1-2 3.4L7 11a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.3-1c.5.4 1.1.7 1.7 1l.3 2.5h4l.3-2.5c.6-.3 1.2-.6 1.7-1l2.3 1 2-3.4-2-1.5ZM12 15.4A3.4 3.4 0 1 1 12 8.6a3.4 3.4 0 0 1 0 6.8Z"/>
+    </symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M14.5 5 L7.5 12 L14.5 19"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9.5 5 L16.5 12 L9.5 19"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5 L9.6 17.6 L19.5 7"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.1 14.3-4-4 1.5-1.5 2.6 2.6 5.2-5.3 1.5 1.5-6.8 6.7Z"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.6 1.8 20.4h20.4L12 2.6Zm-1 6h2v6.2h-2V8.6Zm0 8h2v2.1h-2v-2.1Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.1 4.8h2.2v2.2h-2.2V6.8Zm0 4h2.2v7.4h-2.2v-7.4Z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 7v10H5V9h14Z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.6h-4.6"/></symbol>
+  </defs>
+</svg>
+
+<div class="board">
+
+  <!-- 1. 首页 -->
+  <div class="item">
+    <p class="item-label">1 · 首页<span>大标题 + 日期 + 设置圆钮 / 两张整卡可点固定卡 / 柔和小提示</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="titles">
+            <div class="h1">安心药盒</div>
+            <div class="sub">12月20日 · 周日</div>
+          </div>
+          <div class="circle-btn"><svg style="width:32px;height:32px;color:#1C1C1E"><use href="#i-settings"/></svg></div>
+        </div>
+        <div class="home-cards">
+          <div class="card action-card">
+            <div class="action-head">
+              <div class="badge teal" style="color:#fff"><svg><use href="#g-capsule"/></svg></div>
+              <div>
+                <div class="action-title">录入药品</div>
+                <div class="action-desc">拍药盒 6 个面，AI 帮您<br>把药名和有效期填好</div>
+              </div>
+            </div>
+            <div class="action-link" style="color:var(--primary)">开始录入 <svg><use href="#i-right"/></svg></div>
+          </div>
+          <div class="card action-card">
+            <div class="action-head">
+              <div class="badge rose" style="color:#fff"><svg><use href="#g-contactless"/></svg></div>
+              <div>
+                <div class="action-title">识别药品</div>
+                <div class="action-desc">药盒碰一下手机，马上知道<br>是什么药、还能不能吃</div>
+              </div>
+            </div>
+            <div class="action-link" style="color:var(--rose)">碰一碰识别 <svg><use href="#i-right"/></svg></div>
+          </div>
+        </div>
+        <div class="banner teal"><svg><use href="#i-info"/></svg>先把药录入并贴好标签，以后碰一碰就能查</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 配对页 -->
+  <div class="item">
+    <p class="item-label">2 · 配对页<span>品牌徽标 + 两步彩色序号说明 / 6 位数字大输入槽 + 胶囊主按钮</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="pair-grid">
+          <div class="grow">
+            <div class="brand-row">
+              <div class="brand-mark"><svg style="color:#fff"><use href="#g-capsule"/></svg></div>
+              <div>
+                <div class="h1">安心药盒</div>
+                <div class="sub">碰一碰，就知道能不能吃</div>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num" style="background:var(--primary)">1</div>
+              <div class="step-text">请家人打开网页，进入「设备管理」点「添加设备」</div>
+            </div>
+            <div class="step">
+              <div class="step-num" style="background:var(--rose)">2</div>
+              <div class="step-text">把网页上的 6 位数字告诉您</div>
+            </div>
+            <div class="muted">绑定后这台手机就能直接查药、录药，不用再登录</div>
+          </div>
+          <div class="card grow" style="display:flex;flex-direction:column;gap:12px">
+            <div>
+              <div style="font-size:28px;font-weight:700;line-height:36px">输入 6 位数字</div>
+              <div class="muted">数字在家人打开的网页上</div>
+            </div>
+            <div class="code-field">482913</div>
+            <div class="pill primary">开始使用</div>
+            <div class="text-btn">服务器设置</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 录入页（采集态） -->
+  <div class="item">
+    <p class="item-label">3 · 录入页（六面采集态）<span>返回胶囊钮 + 大标题 / 左 AI 卡分段进度 / 右分组表单卡</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="back-pill"><svg><use href="#i-back"/></svg>主页</div>
+          <div class="titles"><div class="h1">录入药品</div></div>
+        </div>
+        <div class="entry-grid">
+          <div class="col-left">
+            <div class="card" style="padding:18px">
+              <div class="ai-head">
+                <div class="badge sm teal" style="color:#fff"><svg><use href="#g-camera"/></svg></div>
+                <div class="grow">
+                  <div style="font-size:28px;font-weight:700;line-height:34px">AI 识别</div>
+                  <div style="font-size:24px;line-height:30px;color:var(--on-variant)">拍药盒 6 个面，自动填好信息</div>
+                </div>
+                <div class="ai-count">2 / 6</div>
+              </div>
+              <div class="seg"><span class="on"></span><span class="on"></span><span></span><span></span><span></span><span></span></div>
+              <div style="font-size:24px;font-weight:500;line-height:30px;margin-bottom:2px">已拍 2 / 6 面，请继续拍第 3 面</div>
+              <div class="btn-row">
+                <div class="pill primary w125">拍第 3 面</div>
+                <div class="pill rose">开始识别</div>
+              </div>
+              <div class="btn-row" style="margin-top:8px">
+                <div class="pill neutral">清空重拍</div>
+                <div class="pill neutral">取消</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-right">
+            <div class="card form-card">
+              <div class="form-row">
+                <div class="form-label">药品名称</div>
+                <div class="input placeholder">例如 阿托伐他汀</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">生产日期</div>
+                <div class="input placeholder">如 2025-03</div>
+              </div>
+              <div class="divider"></div>
+              <div class="form-row">
+                <div class="form-label">有效期至</div>
+                <div class="input placeholder">如 2027-03</div>
+              </div>
+              <div class="pill primary"><svg><use href="#i-check"/></svg>确认入库</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 识别结果 -->
+  <div class="item">
+    <p class="item-label">4 · 识别结果（临期示例）<span>状态色圆环 + 大号药名 + 柔和语义条 / 朗读状态 + 再听一遍 + 返回主页</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="back-pill"><svg><use href="#i-back"/></svg>主页</div>
+          <div class="titles"><div class="h1">识别结果</div></div>
+        </div>
+        <div class="rec-grid">
+          <div class="card rec-left">
+            <div class="ring-wrap">
+              <div class="ring" style="border:14px solid var(--expiring-soft);color:var(--expiring)">
+                <svg style="color:var(--expiring)"><use href="#i-calendar"/></svg>
+              </div>
+              <div class="grow">
+                <div class="med-name">阿托伐他汀钙片</div>
+                <div class="med-expiry"><svg><use href="#i-calendar"/></svg>有效期至 2027-03</div>
+              </div>
+            </div>
+            <div class="banner expiring"><svg><use href="#i-calendar"/></svg>快到期，请优先使用</div>
+          </div>
+          <div class="rec-right">
+            <div class="banner teal"><svg><use href="#g-speaker"/></svg>碰一下自动朗读药名、有效期和能不能吃</div>
+            <div class="pill primary"><svg><use href="#g-speaker"/></svg>再听一遍</div>
+            <div class="pill neutral">返回主页</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 识别空态 + 有效结果 -->
+  <div class="item">
+    <p class="item-label">5 · 识别页空态 / 有效状态<span>空态：健康红感应波纹圆环 / 有效：绿色对勾圆环</span></p>
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <div class="back-pill"><svg><use href="#i-back"/></svg>主页</div>
+          <div class="titles"><div class="h1">识别结果</div></div>
+        </div>
+        <div style="display:flex;gap:16px;align-items:stretch">
+          <div class="card grow" style="display:flex;align-items:center;gap:24px;flex:1.1">
+            <div class="empty-ring"><svg style="color:var(--rose)"><use href="#g-contactless"/></svg></div>
+            <div>
+              <div class="empty-title">请把贴有标签的药品靠近手机</div>
+              <div class="muted" style="margin-top:6px">碰一下就会自动念出药名、有效期和能不能吃</div>
+            </div>
+          </div>
+          <div class="card" style="flex:1;display:flex;flex-direction:column;gap:12px">
+            <div class="ring-wrap" style="margin-bottom:0">
+              <div class="ring" style="border:14px solid var(--valid-soft);width:96px;height:96px">
+                <svg style="color:var(--valid);width:38px;height:38px"><use href="#i-check-circle"/></svg>
+              </div>
+              <div class="grow">
+                <div class="med-name" style="font-size:34px;line-height:40px">布洛芬缓释胶囊</div>
+                <div class="med-expiry"><svg><use href="#i-calendar"/></svg>有效期至 2028-11</div>
+              </div>
+            </div>
+            <div class="banner valid"><svg><use href="#i-check-circle"/></svg>可以放心使用</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<p class="caption" style="max-width:1000px;margin:22px auto 0">
+  注：本页为设计方向静态预览，用于确认视觉语言；真实设备界面由 Jetpack Compose 渲染，字体随系统（Roboto / 厂商中文字体）。
+</p>
+
+</body>
+</html>

@@ -4,44 +4,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 深色高端医疗配色的对比度守门测试（WCAG AA 正文 ≥4.5:1）。
+ * iPhone 健康风格浅色配色的对比度守门测试（WCAG AA 正文 ≥4.5:1）。
  * 颜色常量放 domain（纯 JVM，无 Android 依赖），presentation 层直接引用，避免两套色值漂移。
  */
 class ColorContrastTest {
 
+    private fun assertContrast(name: String, fg: Long, bg: Long) {
+        val ratio = ContrastRatio.of(fg, bg)
+        assertTrue(
+            "$name ${ElderlyPalette.hex(fg)} on ${ElderlyPalette.hex(bg)} = " +
+                "${"%.2f".format(ratio)}:1 below 4.5:1",
+            ratio >= 4.5,
+        )
+    }
+
     @Test
-    fun `all foreground colors pass WCAG AA on every dark surface`() {
+    fun `text colors pass WCAG AA on every light surface`() {
         val backgrounds = listOf(
-            ElderlyPalette.Background,
-            ElderlyPalette.Surface,
-            ElderlyPalette.SurfaceVariant,
+            "background" to ElderlyPalette.Background,
+            "surface" to ElderlyPalette.Surface,
+            "surfaceVariant" to ElderlyPalette.SurfaceVariant,
         )
         val foregrounds = mapOf(
             "onSurface" to ElderlyPalette.OnSurface,
-            "primary" to ElderlyPalette.Primary,
-            "valid" to ElderlyPalette.Valid,
-            "expiring" to ElderlyPalette.Expiring,
-            "expired" to ElderlyPalette.Expired,
-            "unknown" to ElderlyPalette.Unknown,
+            "onSurfaceVariant" to ElderlyPalette.OnSurfaceVariant,
         )
         for ((name, fg) in foregrounds) {
-            for (bg in backgrounds) {
-                val ratio = ContrastRatio.of(fg, bg)
-                assertTrue(
-                    "$name ${ElderlyPalette.hex(fg)} on ${ElderlyPalette.hex(bg)} = " +
-                        "${"%.2f".format(ratio)}:1 below 4.5:1",
-                    ratio >= 4.5,
-                )
+            for ((bgName, bg) in backgrounds) {
+                assertContrast("$name/$bgName", fg, bg)
             }
         }
     }
 
     @Test
-    fun `button label on primary passes WCAG AA`() {
-        val ratio = ContrastRatio.of(ElderlyPalette.OnPrimary, ElderlyPalette.Primary)
-        assertTrue(
-            "onPrimary on primary = ${"%.2f".format(ratio)}:1 below 4.5:1",
-            ratio >= 4.5,
-        )
+    fun `button label on brand colors passes WCAG AA`() {
+        assertContrast("onPrimary/primary", ElderlyPalette.OnPrimary, ElderlyPalette.Primary)
+        assertContrast("onRose/rose", ElderlyPalette.OnRose, ElderlyPalette.Rose)
+    }
+
+    @Test
+    fun `brand accents remain readable as text on white cards`() {
+        // 首页固定卡底部的彩色操作文字画在白卡上
+        assertContrast("primary/surface", ElderlyPalette.Primary, ElderlyPalette.Surface)
+        assertContrast("rose/surface", ElderlyPalette.Rose, ElderlyPalette.Surface)
+    }
+
+    @Test
+    fun `soft brand containers pass WCAG AA with their dark text`() {
+        assertContrast("onPrimaryContainer/primaryContainer", ElderlyPalette.OnPrimaryContainer, ElderlyPalette.PrimaryContainer)
+        assertContrast("onRoseSoft/roseSoft", ElderlyPalette.OnRoseSoft, ElderlyPalette.RoseSoft)
+    }
+
+    @Test
+    fun `status badges use white glyphs on solid colors with WCAG AA`() {
+        assertContrast("onValid/valid", ElderlyPalette.OnValid, ElderlyPalette.Valid)
+        assertContrast("onExpiring/expiring", ElderlyPalette.OnExpiring, ElderlyPalette.Expiring)
+        assertContrast("onExpired/expired", ElderlyPalette.OnExpired, ElderlyPalette.Expired)
+        assertContrast("onUnknown/unknown", ElderlyPalette.OnUnknown, ElderlyPalette.Unknown)
+    }
+
+    @Test
+    fun `status banners use dark text on soft backgrounds with WCAG AA`() {
+        assertContrast("onValidSoft/validSoft", ElderlyPalette.OnValidSoft, ElderlyPalette.ValidSoft)
+        assertContrast("onExpiringSoft/expiringSoft", ElderlyPalette.OnExpiringSoft, ElderlyPalette.ExpiringSoft)
+        assertContrast("onExpiredSoft/expiredSoft", ElderlyPalette.OnExpiredSoft, ElderlyPalette.ExpiredSoft)
+        assertContrast("onUnknownSoft/unknownSoft", ElderlyPalette.OnUnknownSoft, ElderlyPalette.UnknownSoft)
     }
 }
