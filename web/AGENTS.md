@@ -9,7 +9,7 @@
 ## 约定
 - TypeScript 严格模式；类型优先于 `any`；组件职责单一。
 - 过期状态口径**必须与后台 `ExpiryStatusCalculator` 一致**（`api/expiry.ts` 有对应单测），解析失败一律 `unknown`。
-- 网页 MVP **只读**，不写设备数据；写操作留到后续加权限。
+- 药品数据默认只读；账号、家庭与设备管理按登录态提供写操作。
 - 开发代理 `/api` → `localhost:8080`（见 `vite.config.ts`）；注意 macOS loopback 路由问题。
 - API 契约改动先改 `docs/contracts/api.md`。
 

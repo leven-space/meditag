@@ -35,3 +35,73 @@ th { color: #6b6b80; font-weight: 600; }
 .log-warn .log-tag { background: #fff4e0; color: #b8860b; }
 .log-error .log-tag { background: #fdecea; color: #c0392b; }
 .error { color: #c0392b; padding: 20px; }
+.muted { color: #6b6b80; }
+.hint { color: #1e7e34; font-size: 14px; }
+
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.topbar p { margin: 0; }
+
+.family-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.family-bar label { display: flex; align-items: center; gap: 8px; }
+.family-bar select { font-size: 15px; padding: 6px 10px; border-radius: 8px; border: 1px solid #d0d3dc; }
+
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab {
+  border: 1px solid #d0d3dc;
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.tab.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+
+.btn {
+  border: 1px solid #d0d3dc;
+  background: #fff;
+  border-radius: 8px;
+  padding: 9px 16px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.btn.primary { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+.btn.secondary { background: #eef0f3; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btn.danger { color: #c0392b; border-color: #f0c4bf; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.row { display: flex; gap: 10px; margin-bottom: 16px; }
+.inline { display: flex; gap: 10px; }
+.inline input { flex: 1; }
+
+.auth-card { max-width: 460px; margin: 0 auto; }
+.auth-form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.field input {
+  font-size: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #d0d3dc;
+}
+
+.pairing-code {
+  background: #f7f8fb;
+  border: 1px dashed #b9bdc9;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.pairing-code strong { font-size: 40px; letter-spacing: 8px; }
+.pairing-code p { margin: 4px 0; }
+
+.tag-hint {
+  margin-left: 8px;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: #fff4e0;
+  color: #b8860b;
+}
+
+.actions { display: flex; gap: 8px; }
