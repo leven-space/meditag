@@ -66,3 +66,19 @@
 - 拍照识别：系统相机授权 → 拍摄 → 压缩 → 上传 → 候选预填全链路
 - 扫码识别：zxing 在 targetSdk 34 下的相机权限与扫描框
 - 返回主页按钮：录入页/识别页点击后回主页，且 NFC 不再误触发写标签
+
+---
+
+## 6. 迭代修订评审（2026-12-20，合并入口 + 6 面 + 闪退修复）
+
+**闪退根因（Critical，已修复）**：真机 crash buffer 显示
+`SecurityException: Permission Denial ... act=android.media.action.IMAGE_CAPTURE ... with revoked permission android.permission.CAMERA`。
+Manifest 声明了 `CAMERA` 却从未请求运行时权限 → 系统相机 Intent 被拒 → 进程崩溃。修复：`RequestPermission` 授权后再 `launchCamera()`；拒绝时大字提示去系统设置。
+
+**其他修正**
+- M3：`compressImage` 原在主线程解码原图（1200 万像素有 OOM 风险）→ 改 `Thread` 后台执行 + `inSampleSize` 按长边 2048px 降采样；`finally` 删除临时文件。
+- M4：一次上传 6 面需后端放宽上限 → `max-images` 4→6、`AiProperties` 默认 6、提示词明确 6 面含条形码并升 `prompt-version` v2；契约同步。
+- m3：合并入口后 `recognizeCode`/`ScanContract`/app 侧 zxing 依赖成为死代码 → 已移除；domain/data 的 `recognizeByCode` 保留（契约 `code` 参数能力仍在）。
+
+**验证**：domain 39 / presentation 6 / server 88 全绿；assembleDebug 成功；新 APK 已安装到真机；后端重启加载新配置。
+**待用户真机验证**：授权弹窗 → 逐面拍 6 张 → 开始识别（需配置 `DASHSCOPE_API_KEY`，否则后端返回 503 并大字提示「识别服务暂不可用，请手动填写」）。

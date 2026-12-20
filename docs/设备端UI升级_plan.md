@@ -66,3 +66,17 @@ cd /Users/leven/Workspace/meditag/device
 - **深色对比度**：若 `ColorContrastTest` 发现某语义色 <4.5:1，调整明度而非降低字号；宁可牺牲"高级感"也不牺牲可读性。
 - **相机权限**：Manifest 已有 CAMERA；Android 6+ 运行时权限由 `TakePicture` 契约触发系统授权，无需额外代码。
 - **扫码库**：zxing-android-embedded 已引入但从未使用，需验证 `IntentIntegrator` 在 targetSdk 34 下可用；若不可用以 `ActivityResultContracts` + 显式 Intent 兜底。
+
+---
+
+## 阶段 E · 迭代修订（2026-12-20 真机反馈）
+
+用户反馈：拍照与扫码要**合并成一个「AI 识别」**；拍照识别**闪退**；识别流程应为**先拍 6 面照片 → 分析包括条形码在内的所有图片**。
+
+- [x] **E1（Red→Green）** `RecognizeMedicineTest` 新增「6 面图片全部透传仓储」用例。
+- [x] **E2（Red→Green）** `EntryViewModelTest` 新增采集状态机 5 用例：进入采集态、最多 6 张/拒绝空照片、清空重拍、取消、无照片不可识别、权限被拒提示。
+- [x] **E3** `EntryViewModel`：新增 `MAX_CAPTURE_IMAGES=6`、`captureMode`/`capturedImages`/`captureHint` 与 `startCapture/addCapturedImage/clearCapturedImages/cancelCapture/onCameraPermissionDenied/recognizeCaptured`；删除 `recognizePhoto/recognizeCode`（UI 合并）。
+- [x] **E4** `EntryScreen`：移除「扫码识别」按钮，改为单个「AI 识别（拍药盒 6 面）」→ 采集面板（已拍 N/6、拍第 N+1 面、开始识别、清空重拍、取消）。
+- [x] **E5** `MainActivity`：补 `RequestPermission(CAMERA)`（**闪退根因**：声明了 CAMERA 未授权，`IMAGE_CAPTURE` 抛 `SecurityException`）；移除 zxing `ScanContract` 与 app 侧依赖；拍照回调后台线程压缩 + `inSampleSize` 降采样（长边 ≤2048px）。
+- [x] **E6** 后端：`max-images` 4→**6**（`application.yml` + `AiProperties.maxImagesOrDefault`）；提示词明确「最多 6 面含条形码面，综合全部照片」；`prompt-version` 默认 **v2**；同步 `docs/contracts/api.md`。
+- [x] **E7** 验证：domain 39 + presentation 6 全绿；`:app:assembleDebug` 成功；server 88 全绿；真机安装新 APK + 后端重启。

@@ -32,6 +32,13 @@
 [扫码识别] → zxing 扫 GS1/条码 → code 参数上传 → 候选字段预填 → 大字确认 → 入库
 ```
 
+> **2026-12-20 迭代修订（真机反馈后）**：拍照/扫码两个入口**合并为单个「AI 识别」**，流程改为**先拍 6 面照片 → 一次上传分析全部图片（含条形码面）**。
+> - 入口：仅保留「AI 识别」大按钮；移除「扫码识别」按钮与 zxing 扫码调用（条形码在拍某一面时进入图片，由云端视觉模型读出 `traceCode`）。
+> - 6 面采集：`EntryViewModel` 新增 `captureMode` / `capturedImages`（最多 6 张）；采集态显示「已拍 N / 6 面」、按钮「拍第 N+1 面」「开始识别」「清空重拍」「取消」。
+> - **闪退根因**：Manifest 声明了 `CAMERA` 但未请求运行时权限 → 系统相机 `IMAGE_CAPTURE` 抛 `SecurityException: Permission Denial ... with revoked permission android.permission.CAMERA`。修复：启动相机前 `RequestPermission(CAMERA)`，授权后再拉起。
+> - 压缩加固：`compressImage` 加 `inSampleSize` 降采样（长边 ≤2048px）+ 后台线程执行，避免主线程解码大图 OOM/ANR。
+> - 后端配套：`max-images` 4 → **6**；提示词明确「综合最多 6 面（含条形码面）」，`prompt-version` 升 **v2**。
+
 关键约束：
 - AI 候选只预填 `name`/`productionDate`/`expiryDate`/`traceCode`，置信度 <0.5 的字段**不预填**（视觉红线：认不准就明说）。
 - 识别失败（网络异常/无 Key 503/限流 429）→ 大字提示「识别失败，请重试或手动填写」，不阻塞手动录入。

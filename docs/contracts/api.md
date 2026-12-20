@@ -89,7 +89,7 @@
 |--------|--------------|------|------|----------|
 | `ai.baseUrl` | `DASHSCOPE_BASE_URL` | 百炼业务空间 Host | http(s) URL | 立即（每次 AI 调用读取） |
 | `ai.model` | `DASHSCOPE_AI_MODEL` | `qwen4-max` | 非空 | 立即 |
-| `ai.promptVersion` | `DASHSCOPE_AI_PROMPT_VERSION` | `v1` | 非空 | 立即（响应回带） |
+| `ai.promptVersion` | `DASHSCOPE_AI_PROMPT_VERSION` | `v2` | 非空 | 立即（响应回带） |
 | `ai.timeoutSeconds` | `meditag.ai.timeout-seconds` | `60` | 1–600 | 立即（单次调用超时） |
 | `ai.rateLimit.maxRequests` | `meditag.ai.rate-limit.max-requests` | `10` | 1–10000 | 立即 |
 | `ai.rateLimit.windowSeconds` | `meditag.ai.rate-limit.window-seconds` | `60` | 1–3600 | 立即 |
@@ -550,7 +550,7 @@
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
-| `images` | 否 | 可重复传多张照片（药盒各面），最多 4 张；支持 jpeg/png/webp/bmp，单张 ≤ 8MB |
+| `images` | 否 | 可重复传多张照片（药盒 6 个面），最多 6 张；支持 jpeg/png/webp/bmp，单张 ≤ 8MB |
 | `image` | 否 | 单图兼容字段，等价于一张 `images` |
 | `code` | 否 | 包装码数据（条码/追溯码），可单独使用或与图片同时传 |
 
@@ -570,7 +570,7 @@
   "source": "ai_candidate",
   "mode": "fields",
   "model": "qwen4-max",
-  "promptVersion": "v1",
+  "promptVersion": "v2",
   "imageCount": 2 }
 ```
 
