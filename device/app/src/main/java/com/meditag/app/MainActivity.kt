@@ -2,14 +2,20 @@ package com.meditag.app
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,7 +47,11 @@ import com.meditag.presentation.ServerSettingsDialog
 import com.meditag.presentation.components.ElderlyScreen
 import com.meditag.presentation.theme.ElderlySizes
 import com.meditag.presentation.theme.ElderlyTheme
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import dagger.hilt.android.AndroidEntryPoint
+import java.io.ByteArrayOutputStream
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -157,11 +168,58 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 拍照临时文件：应用缓存目录，FileProvider 授权系统相机写入，识别后由系统回收。 */
+    private fun createImageFile(): Uri {
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+        return FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+    }
+
+    /** 压缩到 ≤8MB/张（后端 max-image-bytes），避免大图上传超时/被拒。 */
+    private fun compressImage(uri: Uri): ByteArray {
+        val source = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            ?: return ByteArray(0)
+        val maxBytes = 8 * 1024 * 1024
+        var quality = 90
+        var bytes: ByteArray
+        do {
+            val out = ByteArrayOutputStream()
+            source.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            bytes = out.toByteArray()
+            quality -= 10
+        } while (bytes.size > maxBytes && quality > 20)
+        // 识别后删除临时文件，不长期留存药品照片（隐私最小化）
+        contentResolver.delete(uri, null, null)
+        return bytes
+    }
+
     @Composable
     private fun AppNavigation() {
         val entryState by entryViewModel.uiState.collectAsStateWithLifecycle()
         val recognitionState by recognitionViewModel.uiState.collectAsStateWithLifecycle()
         val pairingState by pairingViewModel.uiState.collectAsStateWithLifecycle()
+
+        // 拍照识别：系统相机写入应用缓存，回调压缩后交给 ViewModel 调云端
+        val photoUri = remember { mutableStateOf<Uri?>(null) }
+        val takePhoto = rememberLauncherForActivityResult(
+            ActivityResultContracts.TakePicture(),
+        ) { success ->
+            val uri = photoUri.value
+            if (success && uri != null) {
+                entryViewModel.recognizePhoto(listOf(compressImage(uri)))
+            } else {
+                entryViewModel.recognizePhoto(emptyList())
+            }
+        }
+        // 扫码识别：zxing 扫 GS1/条码，回调把码内容交给 ViewModel
+        val scanCode = rememberLauncherForActivityResult(ScanContract()) { result ->
+            val scanned = result?.contents
+            if (!scanned.isNullOrBlank()) {
+                entryViewModel.recognizeCode(scanned)
+            } else {
+                entryViewModel.recognizeCode("")
+            }
+        }
 
         // 任一云端调用返回 401 → 令牌被吊销/解绑，立即回到配对页。
         LaunchedEffect(entryState.needsPairing, recognitionState.needsPairing) {
@@ -185,12 +243,29 @@ class MainActivity : ComponentActivity() {
                 onRecognize = { screen = Screen.RECOGNITION },
                 onServerSettings = pairingViewModel::openServerSettings,
             )
-            Screen.ENTRY -> EntryScreen(entryViewModel)
+            Screen.ENTRY -> EntryScreen(
+                viewModel = entryViewModel,
+                onBack = {
+                    entryViewModel.cancelTagWrite()
+                    screen = Screen.HOME
+                },
+                onTakePhoto = {
+                    val file = createImageFile()
+                    photoUri.value = file
+                    takePhoto.launch(file)
+                },
+                onScanCode = {
+                    scanCode.launch(
+                        ScanOptions().setPrompt("把药品条码对准扫描框").setBeepEnabled(true),
+                    )
+                },
+            )
             Screen.RECOGNITION -> RecognitionScreen(
                 viewModel = recognitionViewModel,
                 currentTagUid = { lastTagUid },
                 onBack = {
                     recognitionViewModel.stopSpeech()
+                    entryViewModel.cancelTagWrite()
                     screen = Screen.HOME
                 },
             )

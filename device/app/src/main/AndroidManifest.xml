@@ -12,6 +12,17 @@
         android:label="安心药盒"
         android:theme="@style/Theme.Meditag"
         android:usesCleartextTraffic="false">
+        <!-- 拍照识别：把应用缓存里的临时照片安全交给系统相机写入 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -2,9 +2,13 @@ package com.meditag.data.remote
 
 import com.meditag.domain.model.Medicine
 import kotlinx.serialization.Serializable
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Query
 
 /** 联调基址：真机需替换为后台所在局域网 IP；后续改为环境变量/BuildConfig 注入。 */
@@ -38,7 +42,32 @@ interface MeditagApi {
     /** 设备配对：凭 6 位配对码换长期令牌（匿名接口，仅此一次明文返回）。 */
     @POST("api/v1/devices/pair")
     suspend fun pair(@Body request: PairDeviceRequestDto): PairDeviceResponseDto
+
+    /** 云端 AI 识别：多张药盒照片 multipart 上传，返回候选字段（须人工确认）。 */
+    @Multipart
+    @POST("api/v1/ai/recognize")
+    suspend fun recognize(
+        @Part images: List<MultipartBody.Part>,
+        @Part("code") code: RequestBody?,
+    ): AiRecognitionDto
 }
+
+/** AI 识别候选响应：字段 → 值+置信度；source 恒为 ai_candidate，绝不自动落库。 */
+@Serializable
+data class AiRecognitionDto(
+    val fields: Map<String, AiFieldDto> = emptyMap(),
+    val source: String = "ai_candidate",
+    val mode: String? = null,
+    val model: String? = null,
+    val promptVersion: String? = null,
+    val imageCount: Int = 0,
+)
+
+@Serializable
+data class AiFieldDto(
+    val value: String? = null,
+    val confidence: Double? = null,
+)
 
 /** 药品传输模型：字段名与后端 Jackson camelCase 契约一致。 */
 @Serializable

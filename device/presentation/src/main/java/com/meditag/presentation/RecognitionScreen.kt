@@ -101,7 +101,7 @@ fun RecognitionScreen(
                 Button(
                     onClick = onBack,
                     modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
-                ) { Text("返回首页", fontSize = ElderlySizes.BodyText) }
+                ) { Text("返回主页", fontSize = ElderlySizes.BodyText) }
             }
         }
     }

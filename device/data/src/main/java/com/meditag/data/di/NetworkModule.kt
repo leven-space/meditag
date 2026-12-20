@@ -7,9 +7,11 @@ import com.meditag.data.config.ServerConfigStore
 import com.meditag.data.remote.ApiConfig
 import com.meditag.data.remote.MeditagApi
 import com.meditag.data.remote.SpeechApi
+import com.meditag.data.repository.AiRecognitionRepositoryImpl
 import com.meditag.data.repository.MedicineRepositoryImpl
 import com.meditag.data.repository.SpeechRepositoryImpl
 import com.meditag.domain.config.ServerConfigRepository
+import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.SpeechRepository
@@ -92,6 +94,13 @@ object NetworkModule {
     fun provideMeditagApi(retrofit: Retrofit): MeditagApi =
         retrofit.create(MeditagApi::class.java)
 
+    /** AI 识别用长超时实例：图片上传/云端推理可能超过普通 30s 上限。 */
+    @Provides
+    @Singleton
+    @Named("ai")
+    fun provideAiMeditagApi(@Named("ai") retrofit: Retrofit): MeditagApi =
+        retrofit.create(MeditagApi::class.java)
+
     @Provides
     @Singleton
     fun provideSpeechApi(@Named("ai") retrofit: Retrofit): SpeechApi =
@@ -112,4 +121,8 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideServerConfigRepository(impl: ServerConfigStore): ServerConfigRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideAiRecognitionRepository(impl: AiRecognitionRepositoryImpl): AiRecognitionRepository = impl
 }

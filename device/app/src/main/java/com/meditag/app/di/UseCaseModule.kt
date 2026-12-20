@@ -1,5 +1,6 @@
 package com.meditag.app.di
 
+import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.usecase.BindTag
@@ -8,6 +9,7 @@ import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
 import com.meditag.domain.usecase.GetMedicineForRecognition
 import com.meditag.domain.usecase.PairDevice
+import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
 import dagger.Module
 import dagger.Provides
@@ -56,4 +58,9 @@ object UseCaseModule {
     @Provides
     @ViewModelScoped
     fun provideBuildMedicineAnnouncement(): BuildMedicineAnnouncement = BuildMedicineAnnouncement()
+
+    @Provides
+    @ViewModelScoped
+    fun provideRecognizeMedicine(repository: AiRecognitionRepository): RecognizeMedicine =
+        RecognizeMedicine(repository)
 }

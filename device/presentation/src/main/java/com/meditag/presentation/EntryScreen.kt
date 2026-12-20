@@ -26,7 +26,12 @@ import com.meditag.presentation.theme.ElderlySizes
  * 保存后展开的写标签区块留在右栏，不会把主按钮顶出屏幕。
  */
 @Composable
-fun EntryScreen(viewModel: EntryViewModel) {
+fun EntryScreen(
+    viewModel: EntryViewModel,
+    onBack: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onScanCode: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     ElderlyScreen {
@@ -40,6 +45,37 @@ fun EntryScreen(viewModel: EntryViewModel) {
                 verticalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
             ) {
                 Text("录入药品", style = MaterialTheme.typography.titleLarge)
+
+                Button(
+                    onClick = onBack,
+                    modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                ) { Text("返回主页", fontSize = ElderlySizes.BodyText) }
+
+                // AI 识别入口：拍照/扫码并列，识别中禁用并显示大字进度
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ElderlySizes.Spacing),
+                ) {
+                    Button(
+                        onClick = onTakePhoto,
+                        enabled = !state.recognizing && !state.saving,
+                        modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+                    ) { Text("拍照识别", fontSize = ElderlySizes.BodyText) }
+                    Button(
+                        onClick = onScanCode,
+                        enabled = !state.recognizing && !state.saving,
+                        modifier = Modifier.weight(1f).height(ElderlySizes.ButtonHeight),
+                    ) { Text("扫码识别", fontSize = ElderlySizes.BodyText) }
+                }
+                if (state.recognizing) {
+                    Text("正在识别，请稍候…", color = ElderlyColors.Valid, fontSize = ElderlySizes.TitleText)
+                }
+                state.recognitionHint?.let {
+                    Text(it, color = ElderlyColors.Valid, fontSize = ElderlySizes.BodyText)
+                }
 
                 OutlinedTextField(
                     value = state.name,

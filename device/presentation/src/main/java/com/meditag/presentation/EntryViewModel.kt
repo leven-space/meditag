@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.DeviceNotBoundException
 import com.meditag.domain.repository.MedicineRepositoryException
 import com.meditag.domain.usecase.BindTag
+import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ import javax.inject.Inject
 class EntryViewModel @Inject constructor(
     private val registerMedicine: RegisterMedicine,
     private val bindTag: BindTag,
+    private val recognizeMedicine: RecognizeMedicine,
 ) : ViewModel() {
 
     data class UiState(
@@ -30,6 +33,10 @@ class EntryViewModel @Inject constructor(
         val productionDate: String = "",
         val expiryDate: String = "",
         val saving: Boolean = false,
+        /** AI 识别中：大按钮禁用并显示「正在识别，请稍候」。 */
+        val recognizing: Boolean = false,
+        /** 来源提示：拍照/扫码识别成功后的大字提示。 */
+        val recognitionHint: String? = null,
         val savedMedicine: Medicine? = null,
         val savedPackId: String? = null,
         /** 等待用户把标签靠近手机写入；为 true 时 NFC 事件走写标签分支。 */
@@ -59,6 +66,67 @@ class EntryViewModel @Inject constructor(
             expiryDate = candidate.expiryDate.orEmpty(),
             error = null,
         )
+    }
+
+    /**
+     * 拍照识别：云端识别成功后只预填候选，仍须人工点「确认入库」。
+     * 失败大字提示重试，不阻塞手动填写。
+     */
+    fun recognizePhoto(imageBytes: List<ByteArray>) {
+        if (imageBytes.isEmpty()) {
+            update { copy(error = "请先拍摄药盒照片") }
+            return
+        }
+        _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
+        viewModelScope.launch {
+            try {
+                val candidate = recognizeMedicine.recognizeByImage(imageBytes)
+                // 复用已有的候选预填逻辑，再叠加识别态字段（纯函数式，避免覆盖丢字段）
+                applyCandidate(candidate)
+                update { copy(recognizing = false, recognitionHint = "识别完成，请核对下面信息") }
+            } catch (e: AiRecognitionException) {
+                update { copy(recognizing = false, error = e.message ?: "识别失败，请重试或手动填写") }
+            } catch (e: DeviceNotBoundException) {
+                update {
+                    copy(
+                        recognizing = false,
+                        error = e.message ?: "设备未绑定，请让家人重新绑定",
+                        needsPairing = true,
+                    )
+                }
+            } catch (e: Exception) {
+                update { copy(recognizing = false, error = "识别失败，请重试或手动填写") }
+            }
+        }
+    }
+
+    /** 扫码识别：把条码/GS1 码内容交给云端，成功后只预填候选。 */
+    fun recognizeCode(code: String) {
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) {
+            update { copy(error = "未读取到条码，请重试") }
+            return
+        }
+        _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
+        viewModelScope.launch {
+            try {
+                val candidate = recognizeMedicine.recognizeByCode(trimmed)
+                applyCandidate(candidate)
+                update { copy(recognizing = false, recognitionHint = "扫码识别完成，请核对下面信息") }
+            } catch (e: AiRecognitionException) {
+                update { copy(recognizing = false, error = e.message ?: "识别失败，请重试或手动填写") }
+            } catch (e: DeviceNotBoundException) {
+                update {
+                    copy(
+                        recognizing = false,
+                        error = e.message ?: "设备未绑定，请让家人重新绑定",
+                        needsPairing = true,
+                    )
+                }
+            } catch (e: Exception) {
+                update { copy(recognizing = false, error = "识别失败，请重试或手动填写") }
+            }
+        }
     }
 
     /** 人工确认入库：1 批次 + 1 板上报云端，成功后引导写标签。 */
@@ -99,6 +167,19 @@ class EntryViewModel @Inject constructor(
     /** 进入等待写标签状态：下一次 NFC 事件由页面转成写 UID + 绑定。 */
     fun startTagWrite() = update {
         copy(awaitingTagWrite = true, tagWriteMessage = null, tagWriteError = null)
+    }
+
+    /**
+     * 离开录入页（返回主页）时取消等待写标签状态。
+     * 不取消的话返回后碰一下 NFC，MainActivity 仍会走写标签分支把标签写坏。
+     */
+    fun cancelTagWrite() = update {
+        copy(
+            awaitingTagWrite = false,
+            bindingTag = false,
+            tagWriteMessage = null,
+            tagWriteError = null,
+        )
     }
 
     /** NFC 写入结果回调：写成功才继续把 UID 绑定到实物板。 */
