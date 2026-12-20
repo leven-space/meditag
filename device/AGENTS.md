@@ -13,7 +13,7 @@ domain：纯 Kotlin，绝不依赖 Android / 框架
 - `app/`：MainActivity + Manifest + 导航装配。
 
 ## 铁律
-- **云端优先**：标签只写药品 ID，详情实时请求云端；**不做离线全量、不做待报队列、不做断网补报**。失败明确提示重试。
+- **云端优先**：标签只写自身 UID，碰一碰走 `GET /api/v1/resolve?uid=` 实时反查（uid → pack → medicine）；**不做离线全量、不做待报队列、不做断网补报**。失败明确提示重试。
 - 过期判断口径与后台一致（`valid/expiring/expired/unknown`），解析失败 `unknown` 绝不放行；关键逻辑必须有单测。
 - 适老化：字号 ≥24sp、按钮 ≥64dp，尺寸/字号走 `ElderlyTheme` 常量，不写魔法数字。
 - 依赖版本统一在 `gradle/libs.versions.toml`，模块 build 用 `libs.*` 别名。

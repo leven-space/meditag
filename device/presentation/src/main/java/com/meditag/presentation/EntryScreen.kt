@@ -74,7 +74,22 @@ fun EntryScreen(viewModel: EntryViewModel) {
 
         state.savedMedicine?.let { med ->
             Text("已保存：${med.name}", color = ElderlyColors2.Valid, fontSize = ElderlySizes.BodyText)
-            Text("下一步：把 NFC 贴纸贴到药板，并靠近手机写入", fontSize = ElderlySizes.BodyText)
+            Text("下一步：把 NFC 贴纸贴到药盒，点下面按钮后靠近手机写入", fontSize = ElderlySizes.BodyText)
+            when {
+                state.awaitingTagWrite -> Text("请把标签靠近手机背面…", fontSize = ElderlySizes.TitleText)
+                state.bindingTag -> Text("正在绑定标签…", fontSize = ElderlySizes.BodyText)
+                else -> Button(
+                    onClick = viewModel::startTagWrite,
+                    enabled = state.savedPackId != null,
+                    modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                ) { Text("写入标签", fontSize = ElderlySizes.BodyText) }
+            }
+            state.tagWriteMessage?.let {
+                Text(it, color = ElderlyColors2.Valid, fontSize = ElderlySizes.BodyText)
+            }
+            state.tagWriteError?.let {
+                Text(it, color = ElderlyColors2.Error, fontSize = ElderlySizes.BodyText)
+            }
             Button(
                 onClick = viewModel::clearSaved,
                 modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),

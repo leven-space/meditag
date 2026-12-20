@@ -1,9 +1,12 @@
 package com.meditag.app.di
 
+import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.domain.repository.MedicineRepository
+import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.CalculateExpiryStatus
-import com.meditag.domain.usecase.GetMedicineForRecognition
 import com.meditag.domain.usecase.ConfirmCandidate
+import com.meditag.domain.usecase.GetMedicineForRecognition
+import com.meditag.domain.usecase.PairDevice
 import com.meditag.domain.usecase.RegisterMedicine
 import dagger.Module
 import dagger.Provides
@@ -40,4 +43,12 @@ object UseCaseModule {
         repository: MedicineRepository,
         confirmCandidate: ConfirmCandidate,
     ): RegisterMedicine = RegisterMedicine(repository, confirmCandidate)
+
+    @Provides
+    @ViewModelScoped
+    fun provideBindTag(repository: MedicineRepository): BindTag = BindTag(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun providePairDevice(repository: DeviceAuthRepository): PairDevice = PairDevice(repository)
 }

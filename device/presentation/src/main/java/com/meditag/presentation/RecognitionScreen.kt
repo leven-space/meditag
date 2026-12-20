@@ -23,7 +23,11 @@ import com.meditag.presentation.theme.ElderlySizes
 
 /** 识别页：碰一碰后零点击自动播报关键信息；大字 + 状态色块；失败可一键重试。 */
 @Composable
-fun RecognitionScreen(viewModel: RecognitionViewModel, currentTagId: () -> String?) {
+fun RecognitionScreen(
+    viewModel: RecognitionViewModel,
+    currentTagUid: () -> String?,
+    onBack: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
@@ -37,7 +41,7 @@ fun RecognitionScreen(viewModel: RecognitionViewModel, currentTagId: () -> Strin
             state.error != null -> {
                 Text(state.error!!, color = ElderlyColors2.Error, fontSize = ElderlySizes.BodyText)
                 Button(
-                    onClick = { currentTagId()?.let(viewModel::retry) },
+                    onClick = { currentTagUid()?.let(viewModel::retry) },
                     modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
                 ) { Text("重新读取", fontSize = ElderlySizes.BodyText) }
             }
@@ -47,7 +51,7 @@ fun RecognitionScreen(viewModel: RecognitionViewModel, currentTagId: () -> Strin
                 Text("有效期至：${state.expiryDate ?: "不清楚"}", fontSize = ElderlySizes.BodyText)
                 StatusBlock(state.status)
                 Button(
-                    onClick = { currentTagId()?.let(viewModel::retry) },
+                    onClick = { currentTagUid()?.let(viewModel::retry) },
                     modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
                 ) { Text("再听一遍", fontSize = ElderlySizes.BodyText) }
             }
@@ -57,6 +61,11 @@ fun RecognitionScreen(viewModel: RecognitionViewModel, currentTagId: () -> Strin
                 Text("听到提示音后无需操作，会自动显示药品信息", fontSize = ElderlySizes.BodyText)
             }
         }
+
+        Button(
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+        ) { Text("返回首页", fontSize = ElderlySizes.BodyText) }
     }
 }
 

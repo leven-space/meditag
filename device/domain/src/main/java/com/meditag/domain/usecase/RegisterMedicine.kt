@@ -1,12 +1,12 @@
 package com.meditag.domain.usecase
 
-import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 
 /**
- * 药品入库用例（纯 JVM，可单测）：人工确认候选 → 上报云端落库。
- * 成功后调用方再把药品 ID 写入 NFC 标签，形成「录入→贴签」闭环。
+ * 药品入库用例（纯 JVM，可单测）：人工确认候选 → 上报云端落库（1 批次 + 1 板）。
+ * 返回 packId 供随后写入并绑定 NFC 标签，形成「录入→贴签」闭环。
  */
 class RegisterMedicine(
     private val repository: MedicineRepository,
@@ -18,7 +18,7 @@ class RegisterMedicine(
         confirmedProductionDate: String? = null,
         confirmedExpiryDate: String? = null,
         familyId: String? = null,
-    ): Medicine {
+    ): RegisteredMedicine {
         val medicine = confirmCandidate(
             candidate = candidate,
             confirmedName = confirmedName,
@@ -26,6 +26,6 @@ class RegisterMedicine(
             confirmedExpiryDate = confirmedExpiryDate ?: candidate.expiryDate,
             familyId = familyId,
         )
-        return repository.upsert(medicine)
+        return repository.register(medicine)
     }
 }

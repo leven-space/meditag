@@ -2,6 +2,7 @@ package com.meditag.domain.usecase
 
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
 import kotlinx.coroutines.runBlocking
@@ -25,37 +26,40 @@ class GetMedicineForRecognitionTest {
     private class FakeRepo(
         val result: Result<Medicine?>,
     ) : MedicineRepository {
-        var queriedId: String? = null
+        var queriedUid: String? = null
 
-        override suspend fun getById(id: String): Medicine? {
-            queriedId = id
+        override suspend fun resolveByTagUid(uid: String): Medicine? {
+            queriedUid = uid
             return result.getOrThrow()
         }
 
-        override suspend fun upsert(medicine: Medicine): Medicine = medicine
+        override suspend fun register(medicine: Medicine): RegisteredMedicine =
+            RegisteredMedicine(medicine, "pack-1")
+
+        override suspend fun bindTag(uid: String, packId: String) = Unit
     }
 
     @Test
-    fun `查到药品时返回药名与正确的过期状态`() = runBlocking {
+    fun `按标签UID查到药品时返回药名与正确的过期状态`() = runBlocking {
         val repo = FakeRepo(Result.success(medicine("2027-03")))
         val useCase = GetMedicineForRecognition(repo)
 
-        val result = useCase("med-1", today)
+        val result = useCase("04A1B2C3", today)
 
-        assertEquals("med-1", repo.queriedId)
+        assertEquals("04A1B2C3", repo.queriedUid)
         assertEquals("阿莫西林胶囊", result.medicine.name)
         assertEquals(ExpiryStatus.VALID, result.status)
     }
 
     @Test
-    fun `未找到药品时抛出领域异常`() = runBlocking {
+    fun `标签未绑定药品时抛出领域异常`() = runBlocking {
         val useCase = GetMedicineForRecognition(FakeRepo(Result.success(null)))
 
         try {
-            useCase("missing", today)
+            useCase("FFFFFFFF", today)
             fail("应抛出异常")
         } catch (e: MedicineRepositoryException) {
-            assertEquals("未找到该药品信息，请核对标签", e.message)
+            assertEquals("未找到该标签绑定的药品，请先录入并写入标签", e.message)
         }
     }
 
@@ -65,7 +69,7 @@ class GetMedicineForRecognitionTest {
         val useCase = GetMedicineForRecognition(FakeRepo(Result.failure(failure)))
 
         try {
-            useCase("med-1", today)
+            useCase("04A1B2C3", today)
             fail("应抛出异常")
         } catch (e: MedicineRepositoryException) {
             assertSame(failure, e)
@@ -75,7 +79,7 @@ class GetMedicineForRecognitionTest {
     @Test
     fun `有效期解析失败时状态为UNKNOWN绝不放行`() = runBlocking {
         val repo = FakeRepo(Result.success(medicine("not-a-date")))
-        val result = GetMedicineForRecognition(repo)("med-1", today)
+        val result = GetMedicineForRecognition(repo)("04A1B2C3", today)
 
         assertEquals(ExpiryStatus.UNKNOWN, result.status)
     }
