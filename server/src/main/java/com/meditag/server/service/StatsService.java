@@ -20,11 +20,12 @@ public class StatsService {
     private final ExpiryStatusCalculator expiryStatusCalculator;
     private final Clock clock;
 
-    public StatsResponse stats() {
+    public StatsResponse stats(String familyId) {
         LocalDate today = LocalDate.now(clock);
         long expiring = 0;
         long expired = 0;
-        for (Medicine m : medicineRepository.findAll()) {
+        var medicines = medicineRepository.findByFamilyId(familyId);
+        for (Medicine m : medicines) {
             ExpiryStatusCalculator.Status st =
                     expiryStatusCalculator.calculate(m.getExpiryDate(), today);
             if (st == ExpiryStatusCalculator.Status.EXPIRING) {
@@ -34,11 +35,11 @@ public class StatsService {
             }
         }
         return new StatsResponse(
-                medicineRepository.count(),
+                medicines.size(),
                 expiring,
                 expired,
-                packRepository.count(),
-                packRepository.countByStatus("opened"),
-                packRepository.countByStatus("used_up"));
+                packRepository.countByFamilyId(familyId),
+                packRepository.countByFamilyIdAndStatus(familyId, "opened"),
+                packRepository.countByFamilyIdAndStatus(familyId, "used_up"));
     }
 }

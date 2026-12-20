@@ -36,21 +36,35 @@ public class MedicineService {
      * POST /medicines：1 Medicine + N Pack + N Tag 一次事务落库。
      * 失败整体回滚（不出现「药建了、板没建全」）；以 medicine.id 幂等。
      */
+    /** 登录用户建档：同 id 重试按幂等更新处理。 */
     @Transactional
-    public MedicineDetail createBatch(RegisterMedicineRequest req) {
+    public MedicineDetail createBatch(RegisterMedicineRequest req, String familyId) {
+        return createBatch(req, familyId, false);
+    }
+
+    @Transactional
+    public MedicineDetail createBatch(RegisterMedicineRequest req, String familyId, boolean createOnly) {
         MedicineRequest mr = req.medicine();
         Instant now = clock.instant();
 
-        Optional<Medicine> dup = findDuplicate(mr, mr.id());
+        Optional<Medicine> dup = findDuplicate(mr, mr.id(), familyId);
         if (dup.isPresent()) {
             throw duplicateBatch(dup.get().getId());
         }
 
         Medicine existing = repository.findById(mr.id()).orElse(null);
+        if (existing != null && createOnly) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "DEVICE_READ_ONLY",
+                    "设备只能新建档案，修改请在网页端操作");
+        }
+        if (existing != null && !familyId.equals(existing.getFamilyId())) {
+            throw notFound(mr.id());
+        }
         Medicine m = existing != null
                 ? existing
                 : Medicine.builder().id(mr.id()).createdAt(now).build();
         applyFields(m, mr, now);
+        m.setFamilyId(familyId);
 
         List<PackRequest> packs = req.packs() == null ? List.of() : req.packs();
         boolean hasTag = packs.stream().anyMatch(p -> p.tag() != null);
@@ -58,22 +72,22 @@ public class MedicineService {
         m = repository.save(m);
 
         if (!packs.isEmpty()) {
-            packService.upsertPacks(m.getId(), packs);
+            packService.upsertPacks(m.getId(), packs, familyId);
         }
-        return getDetail(m.getId());
+        return getDetail(m.getId(), familyId);
     }
 
     /** PUT /medicines/{id}：只更新批次层字段，不动 Pack/Tag。 */
     @Transactional
-    public Medicine updateMedicine(String id, MedicineRequest req) {
+    public Medicine updateMedicine(String id, MedicineRequest req, String familyId) {
         if (!id.equals(req.id())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "ID_MISMATCH",
                     "路径 id 与请求体 id 不一致");
         }
         Medicine m = repository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
-                        "药品批次不存在: " + id));
-        Optional<Medicine> dup = findDuplicate(req, id);
+                .filter(x -> familyId.equals(x.getFamilyId()))
+                .orElseThrow(() -> notFound(id));
+        Optional<Medicine> dup = findDuplicate(req, id, familyId);
         if (dup.isPresent()) {
             throw duplicateBatch(dup.get().getId());
         }
@@ -83,17 +97,17 @@ public class MedicineService {
 
     /** GET /medicines/{id}：批次 + 所有板/标签。 */
     @Transactional(readOnly = true)
-    public MedicineDetail getDetail(String id) {
+    public MedicineDetail getDetail(String id, String familyId) {
         Medicine m = repository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
-                        "药品批次不存在: " + id));
+                .filter(x -> familyId.equals(x.getFamilyId()))
+                .orElseThrow(() -> notFound(id));
         List<PackWithTag> packs = packRepository.findByMedicineIdOrderByPackIndexAsc(id).stream()
                 .map(p -> PackWithTag.of(p, firstTag(p.getId())))
                 .toList();
         return new MedicineDetail(m, packs);
     }
 
-    /** GET /medicines?familyId=&status=：按批次列表，附板数与过期状态。 */
+    /** GET /medicines?status=：当前家庭按批次列表，附板数与过期状态。 */
     @Transactional(readOnly = true)
     public List<MedicineSummary> listSummaries(String familyId, String status) {
         LocalDate today = LocalDate.now(clock);
@@ -110,7 +124,7 @@ public class MedicineService {
     }
 
     public List<Medicine> listByFamily(String familyId) {
-        return familyId == null ? repository.findAll() : repository.findByFamilyId(familyId);
+        return familyId == null ? List.of() : repository.findByFamilyId(familyId);
     }
 
     private NfcTag firstTag(String packId) {
@@ -126,7 +140,6 @@ public class MedicineService {
         m.setBatchNo(req.batchNo());
         m.setTraceCode(req.traceCode());
         m.setPhotoUrl(req.photoUrl());
-        m.setFamilyId(req.familyId());
         m.setMemberId(req.memberId());
         m.setUsageNote(req.usageNote());
         if (req.source() != null) {
@@ -141,18 +154,23 @@ public class MedicineService {
         m.setUpdatedAt(now);
     }
 
-    /** 批号/追溯码去重（同 family 内，排除自身以支持幂等重试）。 */
-    private Optional<Medicine> findDuplicate(MedicineRequest req, String excludeId) {
+    /** 批号/追溯码去重（同家庭内，排除自身以支持幂等重试）。 */
+    private Optional<Medicine> findDuplicate(MedicineRequest req, String excludeId, String familyId) {
         boolean hasBatch = !isBlank(req.batchNo());
         boolean hasTrace = !isBlank(req.traceCode());
         if (!hasBatch && !hasTrace) {
             return Optional.empty();
         }
-        return listByFamily(req.familyId()).stream()
+        return listByFamily(familyId).stream()
                 .filter(x -> !x.getId().equals(excludeId))
                 .filter(x -> (hasBatch && req.batchNo().equals(x.getBatchNo()))
                         || (hasTrace && req.traceCode().equals(x.getTraceCode())))
                 .findFirst();
+    }
+
+    /** 跨家庭不可见：统一 404，避免被用来枚举他人药品。 */
+    private ApiException notFound(String id) {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "药品批次不存在: " + id);
     }
 
     private ApiException duplicateBatch(String existingMedicineId) {

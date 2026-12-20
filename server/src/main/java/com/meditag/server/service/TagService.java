@@ -29,8 +29,9 @@ public class TagService {
 
     /** POST /tags/bind：显式重绑（写坏重贴时允许覆盖旧绑定）。 */
     @Transactional
-    public NfcTag bind(TagBindRequest req) {
+    public NfcTag bind(TagBindRequest req, String familyId) {
         MedicinePack pack = packRepository.findById(req.packId())
+                .filter(p -> familyId.equals(p.getFamilyId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
                         "实物板不存在: " + req.packId()));
         TagRequest tr = new TagRequest(req.uid(), req.writeStatus(), req.writtenAt());
@@ -47,11 +48,16 @@ public class TagService {
     public NfcTag bindTag(TagRequest req, String packId, boolean rejectIfBoundElsewhere) {
         Instant now = clock.instant();
         NfcTag existingByUid = tagRepository.findById(req.uid()).orElse(null);
-        if (existingByUid != null && rejectIfBoundElsewhere
-                && !packId.equals(existingByUid.getPackId())) {
-            throw new ApiException(HttpStatus.CONFLICT, "TAG_ALREADY_BOUND",
-                    "标签已绑定其他实物板",
-                    Map.of("uid", req.uid(), "packId", existingByUid.getPackId()));
+        if (existingByUid != null && !packId.equals(existingByUid.getPackId())) {
+            if (rejectIfBoundElsewhere) {
+                throw new ApiException(HttpStatus.CONFLICT, "TAG_ALREADY_BOUND",
+                        "标签已绑定其他实物板",
+                        Map.of("uid", req.uid(), "packId", existingByUid.getPackId()));
+            }
+            if (belongsToOtherFamily(existingByUid.getPackId(), packId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "TAG_OWNED_BY_OTHER_FAMILY",
+                        "标签已属于其他家庭，请换一张空白标签");
+            }
         }
 
         // 一个 Pack 至多一张有效标签：移除该板上的其他旧标签
@@ -71,6 +77,18 @@ public class TagService {
 
         clearNeedsTag(packId, now);
         return tag;
+    }
+
+    /** 标签迁移只允许发生在同一家庭内部，防止用已知 UID 抢占他人家庭的标签。 */
+    private boolean belongsToOtherFamily(String oldPackId, String newPackId) {
+        if (oldPackId == null) {
+            return false;
+        }
+        String oldFamilyId = packRepository.findById(oldPackId)
+                .map(MedicinePack::getFamilyId).orElse(null);
+        String newFamilyId = packRepository.findById(newPackId)
+                .map(MedicinePack::getFamilyId).orElse(null);
+        return oldFamilyId != null && newFamilyId != null && !oldFamilyId.equals(newFamilyId);
     }
 
     /** 标签绑定后，该药品不再「待补标签」。 */

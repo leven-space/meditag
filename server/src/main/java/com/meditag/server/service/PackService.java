@@ -29,16 +29,17 @@ public class PackService {
 
     /** POST /packs：为既有批次追加实物板（1..N 板 + 各板标签，一次事务）。 */
     @Transactional
-    public List<PackWithTag> appendPacks(PackAppendRequest req) {
+    public List<PackWithTag> appendPacks(PackAppendRequest req, String familyId) {
         medicineRepository.findById(req.medicineId())
+                .filter(m -> familyId.equals(m.getFamilyId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
                         "药品批次不存在: " + req.medicineId()));
-        return upsertPacks(req.medicineId(), req.packs());
+        return upsertPacks(req.medicineId(), req.packs(), familyId);
     }
 
     /** 同 medicineId + packIndex 覆盖（幂等）；tag 按 uid upsert。失败由外层事务整体回滚。 */
     @Transactional
-    public List<PackWithTag> upsertPacks(String medicineId, List<PackRequest> packs) {
+    public List<PackWithTag> upsertPacks(String medicineId, List<PackRequest> packs, String familyId) {
         if (packs == null || packs.isEmpty()) {
             return List.of();
         }
@@ -52,6 +53,11 @@ public class PackService {
                 throw new ApiException(HttpStatus.CONFLICT, "PACK_CONFLICT",
                         "实物板已属于其他药品",
                         Map.of("packId", pr.id(), "medicineId", pack.getMedicineId()));
+            }
+            if (pack != null && pack.getFamilyId() != null
+                    && !pack.getFamilyId().equals(familyId)) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
+                        "实物板不存在: " + pr.id());
             }
             if (pack == null) {
                 pack = packRepository.findByMedicineIdAndPackIndex(medicineId, pr.packIndex())
@@ -69,6 +75,7 @@ public class PackService {
             if (pack == null) {
                 pack = MedicinePack.builder()
                         .id(pr.id())
+                        .familyId(familyId)
                         .medicineId(medicineId)
                         .packIndex(pr.packIndex())
                         .status("sealed")
@@ -77,6 +84,7 @@ public class PackService {
                         .build();
             } else {
                 pack.setPackIndex(pr.packIndex());
+                pack.setFamilyId(familyId);
                 pack.setUpdatedAt(now);
             }
             pack = packRepository.save(pack);
@@ -94,8 +102,9 @@ public class PackService {
 
     /** PATCH /packs/{id}：标记开封/用完；只改板状态，不动药品效期与其他板。 */
     @Transactional
-    public MedicinePack updatePack(String id, PackUpdateRequest req) {
+    public MedicinePack updatePack(String id, PackUpdateRequest req, String familyId) {
         MedicinePack pack = packRepository.findById(id)
+                .filter(p -> familyId.equals(p.getFamilyId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
                         "实物板不存在: " + id));
         Instant now = clock.instant();

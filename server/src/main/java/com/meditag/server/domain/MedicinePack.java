@@ -16,6 +16,9 @@ public class MedicinePack {
     @Id
     private String id;
 
+    /** 租户边界：由所属 Medicine 推导，建档时写入。 */
+    private String familyId;
+
     private String medicineId;
 
     /** 第几板，从 1 起；同一 medicine 内唯一。 */

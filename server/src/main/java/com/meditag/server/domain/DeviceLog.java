@@ -15,6 +15,10 @@ public class DeviceLog {
 
     @Id
     private String id;
+
+    /** 租户边界：由认证上下文写入。 */
+    private String familyId;
+
     private String deviceId;
     private String level;
     private String event;

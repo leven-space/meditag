@@ -32,17 +32,21 @@ class StatsServiceTest {
     @Test
     void stats_counts_batches_and_packs_by_status() {
         medicineRepository.save(Medicine.builder()
-                .id("m1").name("未过期药").expiryDate("2099-12").build());
+                .id("m1").familyId("home-01").name("未过期药").expiryDate("2099-12").build());
         medicineRepository.save(Medicine.builder()
-                .id("m2").name("过期药").expiryDate("2020-01").build());
+                .id("m2").familyId("home-01").name("过期药").expiryDate("2020-01").build());
+        medicineRepository.save(Medicine.builder()
+                .id("m3").familyId("other-home").name("别人家的药").expiryDate("2020-01").build());
         packRepository.save(MedicinePack.builder()
-                .id("p1").medicineId("m1").packIndex(1).status("opened").build());
+                .id("p1").familyId("home-01").medicineId("m1").packIndex(1).status("opened").build());
         packRepository.save(MedicinePack.builder()
-                .id("p2").medicineId("m1").packIndex(2).status("used_up").build());
+                .id("p2").familyId("home-01").medicineId("m1").packIndex(2).status("used_up").build());
         packRepository.save(MedicinePack.builder()
-                .id("p3").medicineId("m1").packIndex(3).status("sealed").build());
+                .id("p3").familyId("home-01").medicineId("m1").packIndex(3).status("sealed").build());
+        packRepository.save(MedicinePack.builder()
+                .id("p4").familyId("other-home").medicineId("m3").packIndex(1).status("opened").build());
 
-        StatsResponse stats = statsService.stats();
+        StatsResponse stats = statsService.stats("home-01");
 
         assertEquals(2, stats.total());
         assertEquals(0, stats.expiring());

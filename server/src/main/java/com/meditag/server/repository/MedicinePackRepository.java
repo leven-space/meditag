@@ -12,4 +12,8 @@ public interface MedicinePackRepository extends JpaRepository<MedicinePack, Stri
     Optional<MedicinePack> findByMedicineIdAndPackIndex(String medicineId, Integer packIndex);
 
     long countByStatus(String status);
+
+    long countByFamilyId(String familyId);
+
+    long countByFamilyIdAndStatus(String familyId, String status);
 }

@@ -1,5 +1,6 @@
 package com.meditag.server.controller;
 
+import com.meditag.server.auth.AuthContext;
 import com.meditag.server.domain.RecognitionLog;
 import com.meditag.server.dto.RecognitionRequest;
 import com.meditag.server.service.RecognitionService;
@@ -17,6 +18,6 @@ public class RecognitionController {
 
     @PostMapping
     public ResponseEntity<RecognitionLog> report(@Valid @RequestBody RecognitionRequest req) {
-        return ResponseEntity.ok(service.save(req));
+        return ResponseEntity.ok(service.save(req, AuthContext.familyId(), AuthContext.deviceId()));
     }
 }

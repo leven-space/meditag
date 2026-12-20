@@ -26,7 +26,7 @@ public class ResolveService {
     private final ExpiryStatusCalculator expiryStatusCalculator;
     private final Clock clock;
 
-    public Optional<ResolveResponse> resolveByUid(String uid) {
+    public Optional<ResolveResponse> resolveByUid(String uid, String familyId) {
         if (uid == null || uid.isBlank()) {
             return Optional.empty();
         }
@@ -39,7 +39,7 @@ public class ResolveService {
             return Optional.empty();
         }
         Medicine medicine = medicineRepository.findById(pack.getMedicineId()).orElse(null);
-        if (medicine == null) {
+        if (medicine == null || !familyId.equals(medicine.getFamilyId())) {
             return Optional.empty();
         }
         ExpiryStatusCalculator.Status status =

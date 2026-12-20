@@ -14,10 +14,11 @@ public class DeviceLogService {
 
     private final DeviceLogRepository repository;
 
-    public DeviceLog save(DeviceLogRequest req) {
+    public DeviceLog save(DeviceLogRequest req, String familyId, String principalDeviceId) {
         return repository.save(DeviceLog.builder()
                 .id(req.id())
-                .deviceId(req.deviceId())
+                .familyId(familyId)
+                .deviceId(principalDeviceId != null ? principalDeviceId : req.deviceId())
                 .level(req.level())
                 .event(req.event())
                 .message(req.message())
@@ -27,13 +28,13 @@ public class DeviceLogService {
                 .build());
     }
 
-    public List<DeviceLog> query(String deviceId, String level, Long from, Long to) {
+    public List<DeviceLog> query(String familyId, String deviceId, String level, Long from, Long to) {
         Instant f = from != null ? Instant.ofEpochSecond(from) : Instant.EPOCH;
         Instant t = to != null ? Instant.ofEpochSecond(to) : Instant.now().plusSeconds(60);
-        if (deviceId != null || level != null || from != null || to != null) {
-            return repository.findByDeviceIdAndLevelAndTimestampBetween(
-                    deviceId, level, f, t);
-        }
-        return repository.findAll();
+        return repository.search(familyId, blankToNull(deviceId), blankToNull(level), f, t);
+    }
+
+    private String blankToNull(String value) {
+        return (value == null || value.isBlank()) ? null : value;
     }
 }

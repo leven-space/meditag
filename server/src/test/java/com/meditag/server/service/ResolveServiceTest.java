@@ -50,9 +50,12 @@ class ResolveServiceTest {
                 .id("P1").medicineId("M1").packIndex(2).status("sealed").build();
     }
 
+    private static final String FAMILY = "home-01";
+
     private Medicine medicine(String expiryDate) {
         return Medicine.builder()
-                .id("M1").name("阿莫西林胶囊").batchNo("B2403").expiryDate(expiryDate).build();
+                .id("M1").familyId(FAMILY).name("阿莫西林胶囊").batchNo("B2403")
+                .expiryDate(expiryDate).build();
     }
 
     @Test
@@ -61,7 +64,7 @@ class ResolveServiceTest {
         when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
         when(medicineRepository.findById("M1")).thenReturn(Optional.of(medicine("2027-06")));
 
-        ResolveResponse res = service.resolveByUid("UID1").orElseThrow();
+        ResolveResponse res = service.resolveByUid("UID1", FAMILY).orElseThrow();
 
         assertEquals("UID1", res.uid());
         assertEquals("P1", res.pack().getId());
@@ -76,7 +79,7 @@ class ResolveServiceTest {
         when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
         when(medicineRepository.findById("M1")).thenReturn(Optional.of(medicine("2026-12")));
 
-        ResolveResponse res = service.resolveByUid("UID1").orElseThrow();
+        ResolveResponse res = service.resolveByUid("UID1", FAMILY).orElseThrow();
 
         assertEquals("expiring", res.resultStatus());
     }
@@ -87,7 +90,7 @@ class ResolveServiceTest {
         when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
         when(medicineRepository.findById("M1")).thenReturn(Optional.of(medicine("2026-11")));
 
-        ResolveResponse res = service.resolveByUid("UID1").orElseThrow();
+        ResolveResponse res = service.resolveByUid("UID1", FAMILY).orElseThrow();
 
         assertEquals("expired", res.resultStatus());
     }
@@ -98,7 +101,7 @@ class ResolveServiceTest {
         when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
         when(medicineRepository.findById("M1")).thenReturn(Optional.of(medicine(null)));
 
-        ResolveResponse res = service.resolveByUid("UID1").orElseThrow();
+        ResolveResponse res = service.resolveByUid("UID1", FAMILY).orElseThrow();
 
         assertEquals("unknown", res.resultStatus());
     }
@@ -107,7 +110,7 @@ class ResolveServiceTest {
     void returns_empty_when_tag_not_found() {
         when(tagRepository.findById("UID1")).thenReturn(Optional.empty());
 
-        assertTrue(service.resolveByUid("UID1").isEmpty());
+        assertTrue(service.resolveByUid("UID1", FAMILY).isEmpty());
     }
 
     @Test
@@ -115,7 +118,7 @@ class ResolveServiceTest {
         when(tagRepository.findById("UID1")).thenReturn(Optional.of(tag()));
         when(packRepository.findById("P1")).thenReturn(Optional.empty());
 
-        assertTrue(service.resolveByUid("UID1").isEmpty());
+        assertTrue(service.resolveByUid("UID1", FAMILY).isEmpty());
     }
 
     @Test
@@ -124,6 +127,17 @@ class ResolveServiceTest {
         when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
         when(medicineRepository.findById("M1")).thenReturn(Optional.empty());
 
-        assertTrue(service.resolveByUid("UID1").isEmpty());
+        assertTrue(service.resolveByUid("UID1", FAMILY).isEmpty());
+    }
+
+    @Test
+    void returns_empty_when_medicine_belongs_to_another_family() {
+        when(tagRepository.findById("UID1")).thenReturn(Optional.of(tag()));
+        when(packRepository.findById("P1")).thenReturn(Optional.of(pack()));
+        when(medicineRepository.findById("M1")).thenReturn(Optional.of(
+                Medicine.builder().id("M1").familyId("other-home")
+                        .name("别人家的药").expiryDate("2027-06").build()));
+
+        assertTrue(service.resolveByUid("UID1", FAMILY).isEmpty());
     }
 }

@@ -10,6 +10,9 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  # 本地/测试用 H2；Postgres 由 postgres profile 开启 Flyway 并改为 validate
+  flyway:
+    enabled: false
 
 server:
   port: 8080
@@ -20,6 +23,27 @@ meditag:
     # Key 只通过环境变量注入；未配置时 AI 代理返回 503，不影响其余接口
     api-key: ${DASHSCOPE_API_KEY:}
     endpoint: https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+  # 短信验证码：未接真实通道时以日志模拟；生产禁止回显验证码
+  sms:
+    expose-code: ${SMS_EXPOSE_CODE:false}
+  # 网页会话 Cookie：生产 HTTPS 下必须开启 Secure
+  auth:
+    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+  web:
+    # 允许携带 Cookie 的网页来源；多个用逗号分隔，禁止使用 *
+    allowed-origins: ${WEB_ALLOWED_ORIGINS:http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  info:
+    env:
+      enabled: true
 
 springdoc:
   api-docs:
