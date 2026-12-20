@@ -11,12 +11,14 @@ import com.meditag.domain.capture.ImageFingerprint
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicinePhoto
+import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.AiRecognitionException
-import com.meditag.domain.repository.DeviceNotBoundException
 import com.meditag.domain.repository.MedicineRepositoryException
 import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
+import com.meditag.presentation.speech.GuidanceSpeech
 import com.meditag.presentation.speech.VoiceGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,8 +103,6 @@ class EntryViewModel @Inject constructor(
         val tagWriteMessage: String? = null,
         val tagWriteError: String? = null,
         val error: String? = null,
-        /** 设备令牌失效：引导用户回到配对页重新绑定。 */
-        val needsPairing: Boolean = false,
     ) {
         /** 兼容上传与计数：只取各面字节。 */
         val capturedImages: List<ByteArray> get() = capturedFaces.map { it.bytes }
@@ -231,7 +231,7 @@ class EntryViewModel @Inject constructor(
         if (bytes.isEmpty()) {
             judge.reset()
             sampler.reset()
-            val hint = "照片读取失败，请重拍这一面"
+            val hint = GuidanceSpeech.PHOTO_EMPTY
             _uiState.value = state.copy(
                 capturing = false,
                 captureRequest = null,
@@ -382,9 +382,9 @@ class EntryViewModel @Inject constructor(
         }
         val count = state.capturedFaces.size
         val prompt = if (count >= MAX_CAPTURE_IMAGES) {
-            "6 面都拍好了，正在帮您识别，请稍等"
+            GuidanceSpeech.FINISHED_ALL
         } else {
-            "照片拍好了，正在帮您识别，请稍等"
+            GuidanceSpeech.FINISHED_PARTIAL
         }
         _uiState.value = state.copy(
             captureMode = false,
@@ -448,7 +448,7 @@ class EntryViewModel @Inject constructor(
 
     /** 相机权限被拒：提示去系统设置允许，退出采集态并语音说明。 */
     fun onCameraPermissionDenied() {
-        val message = "需要相机权限才能自动拍照，请在系统设置中允许后重试"
+        val message = GuidanceSpeech.PERMISSION_DENIED
         resetCaptureTracking()
         _uiState.value = _uiState.value.copy(
             captureMode = false,
@@ -465,7 +465,7 @@ class EntryViewModel @Inject constructor(
 
     /** 相机启动失败（无后摄/被占用）：退出采集态并提示。 */
     fun onCameraUnavailable() {
-        val message = "相机启动失败，请重试或手动填写"
+        val message = GuidanceSpeech.CAMERA_UNAVAILABLE
         resetCaptureTracking()
         _uiState.value = _uiState.value.copy(
             captureMode = false,
@@ -485,17 +485,17 @@ class EntryViewModel @Inject constructor(
      * 失败大字提示 + 语音说明，不阻塞手动填写；已拍照片保留，方便直接「重新识别」。
      */
     fun recognizeCaptured() {
-        val images = _uiState.value.capturedImages
-        if (images.isEmpty()) {
+        val photos = _uiState.value.capturedFaces.map { MedicinePhoto(face = it.face, bytes = it.bytes) }
+        if (photos.isEmpty()) {
             update { copy(error = "请先拍至少 1 面照片") }
             return
         }
         _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
         viewModelScope.launch {
             try {
-                val candidate = recognizeMedicine.recognizeByImage(images)
+                val candidate = recognizeMedicine.recognizeByImage(photos)
                 applyCandidate(candidate)
-                val donePrompt = "信息已经填好，请核对药名和有效期"
+                val donePrompt = GuidanceSpeech.CANDIDATE_READY
                 update {
                     copy(
                         recognizing = false,
@@ -503,7 +503,7 @@ class EntryViewModel @Inject constructor(
                         capturedFaces = emptyList(),
                         currentFace = MedicineFace.FRONT,
                         guidance = donePrompt,
-                        recognitionHint = "已分析 ${images.size} 张照片，请核对下面信息",
+                        recognitionHint = "已分析 ${photos.size} 张照片，请核对下面信息",
                     )
                 }
                 voiceGuide.speak(donePrompt)
@@ -511,9 +511,48 @@ class EntryViewModel @Inject constructor(
                 val message = e.message ?: "识别失败，请重试或手动填写"
                 update { copy(recognizing = false, error = message) }
                 voiceGuide.speak(message)
-            } catch (e: DeviceNotBoundException) {
-                val message = e.message ?: "设备未绑定，请让家人重新绑定"
-                update { copy(recognizing = false, error = message, needsPairing = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = "识别失败，请重试或手动填写"
+                update { copy(recognizing = false, error = message) }
+                voiceGuide.speak(message)
+            }
+        }
+    }
+
+    /**
+     * 条码识别：把包装上的条码/追溯码文本交给 AI 归纳候选字段（只预填，仍须人工确认）。
+     * 成功时保留已拍的六面照片不动（若有），仅回填表单并给出核对提示。
+     */
+    fun recognizeByCode(rawCode: String) {
+        val code = rawCode.trim()
+        if (code.isEmpty()) {
+            update { copy(error = "请输入包装上的条码或追溯码") }
+            return
+        }
+        if (_uiState.value.recognizing) return
+        _uiState.value = _uiState.value.copy(recognizing = true, error = null, recognitionHint = null)
+        viewModelScope.launch {
+            try {
+                val candidate = recognizeMedicine.recognizeByCode(code)
+                applyCandidate(candidate)
+                val donePrompt = GuidanceSpeech.CANDIDATE_READY
+                update {
+                    copy(
+                        recognizing = false,
+                        captureMode = false,
+                        guidance = donePrompt,
+                        recognitionHint = "已根据条码给出候选，请核对下面信息",
+                    )
+                }
+                voiceGuide.speak(donePrompt)
+            } catch (e: AiRecognitionException) {
+                val message = e.message ?: "识别失败，请重试或手动填写"
+                update { copy(recognizing = false, error = message) }
+                voiceGuide.speak(message)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val message = "识别失败，请重试或手动填写"
                 update { copy(recognizing = false, error = message) }
@@ -543,21 +582,26 @@ class EntryViewModel @Inject constructor(
                     savedMedicine = saved.medicine,
                     savedPackId = saved.packId,
                 )
-            } catch (e: DeviceNotBoundException) {
-                _uiState.value.copy(
-                    saving = false,
-                    error = e.message ?: "设备未绑定，请让家人重新绑定",
-                    needsPairing = true,
-                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: MedicineRepositoryException) {
-                _uiState.value.copy(saving = false, error = e.message ?: "网络异常，请重试")
+                _uiState.value.copy(saving = false, error = e.message ?: "保存失败，请重试")
             } catch (e: Exception) {
-                _uiState.value.copy(saving = false, error = "网络异常，请重试")
+                _uiState.value.copy(saving = false, error = "保存失败，请重试")
             }
         }
     }
 
-    /** 进入等待写标签状态：下一次 NFC 事件由页面转成写 UID + 绑定。 */
+    /**
+     * 生成写入 NFC 标签的自包含载荷文本（药名 + 生产日期 + 有效期至 + 追溯码）。
+     * 尚未入库或药名过长无法写入时返回 null，由页面提示重新录入。
+     */
+    fun buildTagPayload(): String? {
+        val medicine = _uiState.value.savedMedicine ?: return null
+        return runCatching { NfcMedicinePayload.fromMedicine(medicine).encode() }.getOrNull()
+    }
+
+    /** 进入等待写标签状态：下一次 NFC 事件由页面转成写载荷 + 绑定 UID。 */
     fun startTagWrite() = update {
         copy(awaitingTagWrite = true, tagWriteMessage = null, tagWriteError = null)
     }
@@ -666,28 +710,17 @@ class EntryViewModel @Inject constructor(
     }
 
     private fun frameHintFor(issue: FrameIssue?): String = when (issue) {
-        null -> "很好，保持不动…"
-        FrameIssue.TOO_DARK -> "这里有点暗，请移到亮一点的地方"
-        FrameIssue.TOO_BRIGHT -> "反光太强，请避开强光"
-        FrameIssue.MOVING -> "请拿稳手机，不要晃动"
-        FrameIssue.BLURRY -> "画面有点糊，请拿稳或靠近一点"
-        FrameIssue.TOO_PLAIN -> "框里太空白，请把药盒放进框里"
-        FrameIssue.NO_TEXT -> "请把药盒有字的一面朝上，放进框里"
+        null -> KEEP_STILL_HINT
+        else -> GuidanceSpeech.issue(issue)
     }
 
     private fun facePrompt(face: MedicineFace, capturedCount: Int): String = when {
-        face == MedicineFace.FRONT && capturedCount == 0 ->
-            "请把药盒的正面放进框里，拿稳一点，会自动拍照"
-
-        capturedCount == face.order ->
-            "第 $capturedCount 面拍好了，请翻到${face.label}，放进框里"
-
-        else -> "请把药盒的${face.label}放进框里，会自动拍照"
+        face == MedicineFace.FRONT && capturedCount == 0 -> GuidanceSpeech.FRONT_INTRO
+        capturedCount == face.order -> GuidanceSpeech.capturedTo(capturedCount, face)
+        else -> GuidanceSpeech.promptFor(face)
     }
 
-    private fun duplicatePrompt(matches: MedicineFace): String =
-        "这一面和刚才拍的第 ${matches.order + 1} 面很像，可能已经拍过了，" +
-            "请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"
+    private fun duplicatePrompt(matches: MedicineFace): String = GuidanceSpeech.duplicate(matches)
 
     private fun update(block: UiState.() -> UiState) {
         _uiState.value = _uiState.value.block()
@@ -699,5 +732,8 @@ class EntryViewModel @Inject constructor(
 
         /** 同一取景问题连续出现多少帧才语音提醒（约 2×200ms）。 */
         const val ISSUE_SPEAK_SAMPLES = 2
+
+        /** 画面达标但稳定帧数还不够时的字幕提示（不播报）。 */
+        const val KEEP_STILL_HINT = "很好，保持不动…"
     }
 }

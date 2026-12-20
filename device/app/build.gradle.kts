@@ -23,6 +23,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    androidResources {
+        // 预渲染语音（assets/voice/*.m4a）用 AssetFileDescriptor#openFd 直接播放，必须保持未压缩
+        noCompress += listOf("m4a")
+    }
 }
 
 dependencies {

@@ -4,6 +4,7 @@ import com.meditag.domain.capture.FrameSample
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiRecognitionRepository
@@ -256,7 +257,7 @@ class EntryViewModelTest {
     fun `six faces auto start recognition then voice confirms candidate`() {
         val viewModel = createViewModel(
             aiRepository = object : AiRecognitionRepository {
-                override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate =
+                override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate =
                     MedicineCandidate(
                         name = "阿托伐他汀钙片",
                         nameConfidence = 0.9f,
@@ -292,7 +293,7 @@ class EntryViewModelTest {
     fun `recognition failure keeps photos and speaks retry guidance`() {
         val viewModel = createViewModel(
             aiRepository = object : AiRecognitionRepository {
-                override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate =
+                override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate =
                     throw AiRecognitionException("识别服务暂不可用，请手动填写")
 
                 override suspend fun recognizeByCode(code: String): MedicineCandidate =
@@ -397,7 +398,7 @@ class EntryViewModelTest {
 
     private fun createViewModel(
         aiRepository: AiRecognitionRepository = object : AiRecognitionRepository {
-            override suspend fun recognizeByImage(images: List<ByteArray>): MedicineCandidate = error("不应触发")
+            override suspend fun recognizeByImage(photos: List<MedicinePhoto>): MedicineCandidate = error("不应触发")
             override suspend fun recognizeByCode(code: String): MedicineCandidate = error("不应触发")
         },
     ): EntryViewModel {
@@ -418,8 +419,9 @@ class EntryViewModelTest {
         val spoken = mutableListOf<String>()
         var stopCalls = 0
 
-        override fun speak(text: String, interrupt: Boolean) {
+        override fun speak(text: String, interrupt: Boolean, onDone: (() -> Unit)?) {
             spoken += text
+            onDone?.invoke()
         }
 
         override fun stop() {

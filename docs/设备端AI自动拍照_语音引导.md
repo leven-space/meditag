@@ -61,10 +61,33 @@
 | presentation | `EntryScreen.kt` | 取景卡片叠层：压暗 + 引导框（白/绿/橙）+ 面/进度胶囊 + 实时提示 + 控制按钮（手动拍照 / 跳过这面 / 重听；重复态 仍然拍 / 翻到下一面）；`viewfinder` 插槽接收 app 层相机组件 |
 | app | `camera/AutoCaptureViewfinder.kt` | CameraX 预览 + ImageAnalysis（ROI 裁剪、节流 OCR、采样回传）+ ImageCapture（拍照回调） |
 | app | `camera/FrameRoi.kt` `PhotoProcessor.kt` | Y 平面旋转裁剪、JPEG 转正/≤2048/≤8MB、ROI dHash |
-| app | `speech/SystemTtsVoiceGuide.kt` + `di/SpeechPlayerModule.kt` | 系统 TTS 即时播报（异步初始化、只保留最新待播、失败静默降级）；Hilt 绑定 |
+| presentation | `speech/GuidanceSpeech.kt` | 全部播报文案单一来源（29 句固定短句 + 动态句构造）；改动需同步预渲染脚本并重跑 |
+| app | `speech/AssetVoiceGuide.kt` + `speech/SystemTtsVoiceGuide.kt` + `di/SpeechPlayerModule.kt` | 优先播放 `assets/voice/*.m4a` 预渲染短句（MediaPlayer 本地即播）；未收录文案/资源失败退回系统 TTS（异步初始化、只保留最新待播、静默降级）；Hilt 绑定 |
 | app | `MainActivity.kt` | 移除系统相机 `TakePicture`/`FileProvider` 拍照链路；向 EntryScreen 注入 `AutoCaptureViewfinder` |
 
 说明：`takePicture` 使用 `ImageCapture.OnImageCapturedCallback` 内存回调，不再落盘临时文件（隐私最小化）；压缩/指纹放分析线程，结果回主线程。
+
+## 4.1 语音方案：预渲染短句为主，系统 TTS 兜底
+
+取景引导是 29 句封闭短句（各面起句、拍好承接、6 类取景问题、5 类重复拦截、固定提示/错误），
+不需要在手机上实时跑 TTS 模型，也不依赖各 ROM 自带语音引擎：
+
+- **资产**：`device/app/src/main/assets/voice/*.m4a`（AAC-LC 48kbps 22.05kHz 单声道，29 句合计约 1.1MB）+ `manifest.json`（文案 → 文件）；`app/build.gradle.kts` 对 `m4a` 设 `noCompress`，`AssetVoiceGuide` 用 `AssetFileDescriptor#openFd` 直接读取，不落临时文件。
+- **播放**：`AssetVoiceGuide`（`VoiceGuide` 主实现）按文案精确匹配，`MediaPlayer` 同步 prepare 后即播（单段 <80KB，延迟毫秒级）；`interrupt=true` 打断并清空队列，`false` 顺序排队；播报前停掉系统 TTS，避免双重声音。
+- **兜底**：未收录文案（如云端识别失败原因等动态错误）或 manifest/资源异常时自动退回 `SystemTtsVoiceGuide`，任何情况下不哑火；manifest 损坏时整表降级。
+- **文案单一来源**：`GuidanceSpeech.kt` 构造全部播报句；`GuidanceSpeechTest` 锁定 29 句去重、关键句原文、以及每一句都能在 `assets/voice/manifest.json` 中找到并对应存在的音频文件（文案漂移会直接测试失败）。
+- **重渲染脚本**：`device/scripts/prerender_voice_guidance.py`
+  - 当前仓库资产由 macOS 自带中文语音生成（占位音源，环境受限未能在本机装成 MLX 推理栈）：
+    `python3 device/scripts/prerender_voice_guidance.py --engine say --voice Tingting --rate 165`
+  - 换开源 **Qwen3-TTS**（Apache-2.0，经 mlx-audio 在 Apple Silicon 本机离线合成，预置音色无需克隆真人）：
+    ```bash
+    uv venv .venv-tts && uv pip install --python .venv-tts/bin/python mlx-audio
+    HF_ENDPOINT=https://hf-mirror.com .venv-tts/bin/python device/scripts/prerender_voice_guidance.py \
+      --engine qwen3 --model mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit \
+      --speaker Vivian --instruct "温暖亲切的普通话女声，像家人一样耐心，语速偏慢"
+    ```
+  - 脚本重写 29 个 m4a 与 manifest.json；`--engine qwen3` 路径按 mlx-audio Qwen3-TTS 文档实现，本仓库构建环境网络受限未实跑，首次使用请核对 `mlx_audio` 版本 API。
+- **识别结果页的动态朗读**（药名 + 有效期整句）仍走现有云端合成 `SpeechRepository`/`SpeechPlayer`，不受本次改动影响。
 
 ## 5. 测试与验收
 
