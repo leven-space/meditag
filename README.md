@@ -1,5 +1,7 @@
 # 家庭药箱 Agent · MediTag（安心药盒）
 
+<img src="docs/assets/brand/meditag-logo.png" alt="MediTag 安心药盒" width="150" />
+
 > 面向家庭的AI药品管理代理系统。老人把药「录进去、贴 NFC 标签」，之后「碰一下」手机经云端认出药名与效期；后台汇聚数据，网页看库存与日志。
 
 ## 架构铁律
