@@ -23,7 +23,7 @@ object TraceCodeDetector {
 
     /** 完整 GS1 链：(01) 起头，后面可跟 (17) 有效期、(10) 批号、(21) 序列号等。 */
     private val GS1_FULL = Regex("""\(01\)\d{14}(?:\(\d{2,4}\)[A-Za-z0-9\-]+)+""")
-    private val GS1_FNC1 = Regex("""(?:\]d2|]d2|\u001D)?01(\d{14})(?:[\u001D(]?17)(\d{6})""")
+    private val GS1_FNC1 = Regex("""(?:\]d2|\u001D)?01(\d{14})(?:[\u001D(]?17)(\d{6})""")
 
     /**
      * 从一段 OCR 文本里找出最像药品追溯码的内容；找不到返回 null。

@@ -274,11 +274,7 @@ class DashScopeSpeechSynthesizer @Inject constructor(
             owner.stopped = true
             session = null
         }
-        runCatching { owner.socket?.close(1000, "done") }
-        owner.socket = null
-        stopAndReleaseTrack(owner)
-        owner.executor.shutdown()
-        mainHandler.post { owner.onDone() }
+        releaseSession(owner, "done") { owner.onDone() }
     }
 
     private fun fail(owner: Session, message: String) {
@@ -288,11 +284,16 @@ class DashScopeSpeechSynthesizer @Inject constructor(
             owner.stopped = true
             session = null
         }
-        runCatching { owner.socket?.close(1000, "failed") }
+        releaseSession(owner, "failed") { owner.onError(message) }
+    }
+
+    /** 统一收尾：关连接、释放播放器、停线程，再回主线程回调结果。 */
+    private fun releaseSession(owner: Session, reason: String, deliver: () -> Unit) {
+        runCatching { owner.socket?.close(1000, reason) }
         owner.socket = null
         stopAndReleaseTrack(owner)
         owner.executor.shutdown()
-        mainHandler.post { owner.onError(message) }
+        mainHandler.post(deliver)
     }
 
     private fun mapFailure(code: Int?): String {

@@ -1,5 +1,6 @@
 package com.meditag.domain.ai
 
+import com.meditag.domain.model.DrugInstruction
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.domain.model.MedicineQaContext
 import com.meditag.domain.usecase.CalculateExpiryStatus
@@ -30,7 +31,7 @@ object MedicineQaPrompt {
         if (context.fromVideo) append("\n- 识别来源：药盒 360° 视频关键帧")
         append("\n- 今天日期：").append(context.today)
         append("\n\n【药品说明书要点】")
-        val sections = INSTRUCTION_LABELS.mapNotNull { (key, label) ->
+        val sections = DrugInstruction.CONTENT_LABELS.mapNotNull { (key, label) ->
             context.instruction?.field(key)?.takeIf { it.isNotBlank() }?.let { label to it }
         }
         if (sections.isEmpty()) {
@@ -62,18 +63,4 @@ object MedicineQaPrompt {
 4. 回答口语化、简短清楚，适合老人听：一般 2 到 4 句话，先给结论再补充；不要使用 Markdown、表格或编号列表。
 5. 如果用户问的药名与当前药品明显不符，先说明当前识别的是「当前药品名」，再按当前药品资料回答。
 """.trimIndent()
-
-    private val INSTRUCTION_LABELS: Map<String, String> = linkedMapOf(
-        "name" to "药品名称",
-        "genericName" to "通用名",
-        "spec" to "规格",
-        "manufacturer" to "生产厂家",
-        "approvalNumber" to "批准文号",
-        "indications" to "适应症",
-        "usage" to "用法用量",
-        "adverseReactions" to "不良反应",
-        "contraindications" to "禁忌",
-        "precautions" to "注意事项",
-        "storage" to "贮藏",
-    )
 }

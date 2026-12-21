@@ -1,42 +1,24 @@
 package com.meditag.app.camera
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Size
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,7 +27,6 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.meditag.data.scan.BarcodeScanner
-import com.meditag.domain.capture.TorchMode
 import com.meditag.domain.scan.BarcodeKind
 import com.meditag.domain.scan.BarcodeResult
 import com.meditag.domain.scan.TraceCodeDetector
@@ -70,46 +51,17 @@ fun BarcodeScanViewfinder(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { allowed ->
-        granted = allowed
-        if (!allowed) onUnavailable()
-    }
-    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
-    if (!granted) {
-        Box(modifier.background(Color(0xFF16181C)), contentAlignment = Alignment.Center) {
-            Text("正在请求相机权限…", color = Color.White, fontSize = 24.sp)
-        }
+    val permission = rememberCameraPermission(onDenied = onUnavailable)
+    if (!permission.granted) {
+        CameraPermissionPlaceholder(modifier = modifier, text = "正在请求相机权限…")
         return
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewView = remember {
-        PreviewView(context).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-            // COMPATIBLE = TextureView：外层圆角裁剪能生效，避免 SurfaceView 溢出圆角
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        }
-    }
-    var torchMode by remember { mutableStateOf(TorchMode.AUTO) }
-    var torchOn by remember { mutableStateOf(false) }
-    var hasFlash by remember { mutableStateOf(false) }
-    val torch = remember {
-        CameraTorch { mode, on, flash ->
-            torchMode = mode
-            torchOn = on
-            hasFlash = flash
-        }
-    }
+    val previewView = remember { createPreviewView(context) }
+    val torchController = rememberTorchController()
     val session = remember {
-        BarcodeCameraSession(context, previewView, scanner, torch, onCodeFound, onUnavailable)
+        BarcodeCameraSession(context, previewView, scanner, torchController.torch, onCodeFound, onUnavailable)
     }
     DisposableEffect(lifecycleOwner) {
         session.start(lifecycleOwner)
@@ -118,14 +70,7 @@ fun BarcodeScanViewfinder(
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        TorchButton(
-            mode = torchMode,
-            torchOn = torchOn,
-            hasFlash = hasFlash,
-            onToggle = { torch.setMode(nextTorchMode(torchMode)) },
-            // 与扫码面板顶部 64dp 悬浮栏垂直居中对齐
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 10.dp),
-        )
+        CameraTorchButton(torchController)
     }
 }
 
@@ -151,6 +96,9 @@ private class BarcodeCameraSession(
     @Volatile private var pendingAt = 0L
     private var lastDecodeAt = 0L
     private var lastOcrAt = 0L
+    /** 复用灰度与像素缓冲：避免每帧/每次 OCR 重复分配数百 KB。 */
+    private var lumaBuffer: ByteArray? = null
+    private var pixelBuffer: IntArray? = null
 
     fun start(lifecycleOwner: androidx.lifecycle.LifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
@@ -161,11 +109,11 @@ private class BarcodeCameraSession(
                     val cameraProvider = future.get()
                     provider = cameraProvider
                     val preview = Preview.Builder()
-                        .setResolutionSelector(aspectSelector())
+                        .setResolutionSelector(cameraAspectSelector())
                         .build()
                         .also { it.setSurfaceProvider(previewView.surfaceProvider) }
                     val analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(analysisSelector())
+                        .setResolutionSelector(cameraAnalysisSelector())
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                         .also { it.setAnalyzer(executor, ::analyze) }
@@ -188,7 +136,8 @@ private class BarcodeCameraSession(
     private fun analyze(proxy: ImageProxy) {
         try {
             if (stopped || found.get()) return
-            val frame = FullFrameLuma.read(proxy) ?: return
+            val frame = FullFrameLuma.read(proxy, lumaBuffer) ?: return
+            lumaBuffer = frame.luma
             val now = SystemClock.elapsedRealtime()
             torch.onBrightness(frame.averageBrightness())
 
@@ -244,11 +193,13 @@ private class BarcodeCameraSession(
     }
 
     private fun bitmapFromLuma(roi: LumaRoi): Bitmap {
-        val pixels = IntArray(roi.width * roi.height)
-        for (index in pixels.indices) {
+        val size = roi.width * roi.height
+        val pixels = pixelBuffer?.takeIf { it.size == size } ?: IntArray(size).also { pixelBuffer = it }
+        for (index in 0 until size) {
             val y = roi.luma[index].toInt() and 0xFF
             pixels[index] = (0xFF shl 24) or (y shl 16) or (y shl 8) or y
         }
+        // createBitmap 会复制像素数据，pixels 可立即复用于下一次 OCR
         return Bitmap.createBitmap(pixels, roi.width, roi.height, Bitmap.Config.ARGB_8888)
     }
 
@@ -262,19 +213,6 @@ private class BarcodeCameraSession(
         runCatching { recognizer.close() }
         executor.shutdown()
     }
-
-    private fun aspectSelector(): ResolutionSelector =
-        ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-            .build()
-
-    private fun analysisSelector(): ResolutionSelector =
-        ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-            .setResolutionStrategy(
-                ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
-            )
-            .build()
 
     private companion object {
         const val DECODE_INTERVAL_MS = 300L

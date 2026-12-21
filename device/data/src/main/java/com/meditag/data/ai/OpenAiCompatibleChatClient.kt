@@ -9,18 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
@@ -28,8 +21,6 @@ import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * OpenAI 兼容 Chat Completions 客户端（设备直连，不经过后台）：
@@ -44,7 +35,10 @@ class OpenAiCompatibleChatClient @Inject constructor(
 
     /** 发送一次多模态对话，返回助手正文；任何失败抛 [AiRecognitionException]。 */
     suspend fun complete(settings: AiSettings, images: List<ByteArray>, prompt: String): String {
-        val requestBody = buildImageRequestBody(settings, images, prompt)
+        // 多张 JPEG 的 Base64 编码与 JSON 拼装在 Default 线程完成，避免阻塞主线程
+        val requestBody = withContext(Dispatchers.Default) {
+            buildImageRequestBody(settings, images, prompt)
+        }
         return execute(settings, requestBody)
     }
 
@@ -86,12 +80,12 @@ class OpenAiCompatibleChatClient @Inject constructor(
             enableThinking,
             stream = true,
         )
-        val request = Request.Builder()
-            .url(endpoint)
-            .header("Authorization", "Bearer ${settings.apiKey}")
-            .header("Accept", "text/event-stream")
-            .post(requestBody.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
+        val request = buildAiRequest(
+            url = endpoint,
+            apiKey = settings.apiKey,
+            accept = "text/event-stream",
+            jsonBody = requestBody,
+        )
 
         return withContext(Dispatchers.IO) {
             val call = client.newCall(request)
@@ -131,12 +125,13 @@ class OpenAiCompatibleChatClient @Inject constructor(
                         val payload = trimmed.removePrefix("data:").trim()
                         if (payload.isEmpty()) continue
                         if (payload == "[DONE]") break
-                        OpenAiResponseParser.extractErrorMessage(payload)?.let { upstream ->
+                        val chunk = OpenAiResponseParser.parseStreamChunk(payload)
+                        chunk.error?.let { upstream ->
                             Log.w(TAG, "AI stream error chunk: ${OpenAiDiagnostics.sanitize(upstream).take(120)}")
                             throw AiRecognitionException("AI 回答失败，请重试")
                         }
-                        OpenAiResponseParser.extractFinishReason(payload)?.let { finishReason = it }
-                        val delta = OpenAiResponseParser.extractStreamDelta(payload)
+                        chunk.finishReason?.let { finishReason = it }
+                        val delta = chunk.delta
                         if (!delta.isNullOrEmpty()) {
                             content.append(delta)
                             onDelta(delta)
@@ -158,57 +153,29 @@ class OpenAiCompatibleChatClient @Inject constructor(
     private suspend fun execute(settings: AiSettings, requestBody: String): String {
         val endpoint = settings.chatEndpoint()
             ?: throw AiRecognitionException("AI 接口地址不正确，请到设置里检查")
-        val request = Request.Builder()
-            .url(endpoint)
-            .header("Authorization", "Bearer ${settings.apiKey}")
-            .header("Accept", "application/json")
-            .post(requestBody.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        return suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
-            continuation.invokeOnCancellation { runCatching { call.cancel() } }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (!continuation.isActive) return
-                    continuation.resumeWithException(mapIoFailure(e))
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    val code = response.code
-                    val body = response.use { resp ->
-                        runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
-                    }
-                    if (!continuation.isActive) return
-                    if (code !in 200..299) {
-                        val detail = OpenAiResponseParser.extractErrorMessage(body)
-                            ?.let { OpenAiDiagnostics.sanitize(it) }?.take(120)
-                        Log.w(TAG, "AI request failed: HTTP $code${detail?.let { ", upstream=$it" }.orEmpty()}")
-                        continuation.resumeWithException(mapHttpFailure(code))
-                        return
-                    }
-                    val diagnostics = OpenAiResponseParser.diagnostics(body)
-                    Log.i(
-                        TAG,
-                        "AI response: finish=${diagnostics.finishReason}, " +
-                            "content=${diagnostics.contentLength} chars",
-                    )
-                    if (diagnostics.finishReason == "length") {
-                        Log.w(TAG, "AI response truncated: ${diagnostics.preview}")
-                        continuation.resumeWithException(
-                            AiRecognitionException("AI 回答被截断，请调大「最大输出」或关闭「深度思考」"),
-                        )
-                        return
-                    }
-                    val content = OpenAiResponseParser.extractAssistantContent(body)
-                    if (content == null) {
-                        Log.w(TAG, "AI response missing assistant content: ${diagnostics.preview}")
-                        continuation.resumeWithException(AiRecognitionException("AI 返回内容异常，请重试"))
-                    } else {
-                        continuation.resume(content)
-                    }
-                }
-            })
+        val result = client.awaitJson(buildAiRequest(endpoint, settings.apiKey, jsonBody = requestBody)) {
+            mapIoFailure(it)
+        }
+        if (result.code !in 200..299) {
+            val detail = OpenAiResponseParser.extractErrorMessage(result.body)
+                ?.let { OpenAiDiagnostics.sanitize(it) }?.take(120)
+            Log.w(TAG, "AI request failed: HTTP ${result.code}${detail?.let { ", upstream=$it" }.orEmpty()}")
+            throw mapHttpFailure(result.code)
+        }
+        val envelope = OpenAiResponseParser.parseEnvelope(result.body)
+        Log.i(
+            TAG,
+            "AI response: finish=${envelope?.finishReason}, content=${envelope?.content?.length ?: 0} chars",
+        )
+        if (envelope?.finishReason == "length") {
+            val preview = OpenAiDiagnostics.sanitize(result.body).take(OpenAiDiagnostics.PREVIEW_LENGTH)
+            Log.w(TAG, "AI response truncated: $preview")
+            throw AiRecognitionException("AI 回答被截断，请调大「最大输出」或关闭「深度思考」")
+        }
+        return envelope?.content ?: run {
+            val preview = OpenAiDiagnostics.sanitize(result.body).take(OpenAiDiagnostics.PREVIEW_LENGTH)
+            Log.w(TAG, "AI response missing assistant content: $preview")
+            throw AiRecognitionException("AI 返回内容异常，请重试")
         }
     }
 
@@ -323,7 +290,6 @@ class OpenAiCompatibleChatClient @Inject constructor(
         /** 问答回答限制在 2~4 句口语短句，512 tokens 足够且响应快。 */
         const val QA_MAX_TOKENS = 512
         const val QA_TEMPERATURE = 0.2f
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
 

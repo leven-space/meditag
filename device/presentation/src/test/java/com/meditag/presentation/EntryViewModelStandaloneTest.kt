@@ -492,6 +492,8 @@ class EntryViewModelStandaloneTest {
         override suspend fun bindTag(uid: String, packId: String) {
             lastBind = uid to packId
         }
+
+        override suspend fun listMedicines(): List<Medicine> = emptyList()
     }
 
     private class RecordingVoiceGuide : VoiceGuide {

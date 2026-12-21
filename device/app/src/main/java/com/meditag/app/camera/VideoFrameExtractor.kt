@@ -2,6 +2,7 @@ package com.meditag.app.camera
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import com.meditag.domain.capture.VideoCapturePlan
 import com.meditag.presentation.EntryViewModel
 import java.io.ByteArrayOutputStream
@@ -30,10 +31,15 @@ internal object VideoFrameExtractor {
                 ?.toLongOrNull() ?: 0L
             val specs = VideoCapturePlan.sampleFrames(durationMs)
             if (specs.isEmpty()) return emptyList()
+            val videoWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: 0
+            val videoHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
             specs.mapNotNull { spec ->
-                val bitmap = runCatching {
-                    retriever.getFrameAtTime(spec.atMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
-                }.getOrNull() ?: return@mapNotNull null
+                val bitmap = frameAt(retriever, spec.atMs, videoWidth, videoHeight, rotation)
+                    ?: return@mapNotNull null
                 val jpeg = runCatching { compress(bitmap) }.getOrNull()
                 if (jpeg == null || jpeg.isEmpty()) {
                     null
@@ -51,6 +57,34 @@ internal object VideoFrameExtractor {
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    /**
+     * 优先用 getScaledFrameAtTime 直接解出目标尺寸（API 27+），省掉全分辨率解码 + 缩放拷贝；
+     * 元数据缺失或低版本回退到 getFrameAtTime。
+     */
+    private fun frameAt(
+        retriever: MediaMetadataRetriever,
+        atMs: Long,
+        videoWidth: Int,
+        videoHeight: Int,
+        rotation: Int,
+    ): Bitmap? {
+        val timeUs = atMs * 1000L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && videoWidth > 0 && videoHeight > 0) {
+            val rotated = rotation == 90 || rotation == 270
+            val displayWidth = if (rotated) videoHeight else videoWidth
+            val displayHeight = if (rotated) videoWidth else videoHeight
+            val ratio = minOf(1f, MAX_SIDE.toFloat() / max(displayWidth, displayHeight))
+            val dstWidth = (displayWidth * ratio).toInt().coerceAtLeast(1)
+            val dstHeight = (displayHeight * ratio).toInt().coerceAtLeast(1)
+            runCatching {
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, dstWidth, dstHeight)
+            }.getOrNull()?.let { return it }
+        }
+        return runCatching {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        }.getOrNull()
     }
 
     private fun compress(bitmap: Bitmap): ByteArray? {

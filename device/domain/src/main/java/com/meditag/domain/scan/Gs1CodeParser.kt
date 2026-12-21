@@ -43,8 +43,8 @@ object Gs1CodeParser {
 
         val fields = when {
             normalized.contains('(') -> parseParenForm(normalized)
-            normalized.contains(GS) -> parseSeparatedForm(normalized.split(GS), fixedWidth = false)
-            else -> parseSeparatedForm(listOf(normalized), fixedWidth = true)
+            normalized.contains(GS) -> parseSeparatedForm(normalized.split(GS))
+            else -> parseSeparatedForm(listOf(normalized))
         }
 
         return ParsedCode(
@@ -60,8 +60,8 @@ object Gs1CodeParser {
             match.groupValues[1] to match.groupValues[2].trim()
         }
 
-    /** 把分组段逐个按 AI 前缀切开；`fixedWidth=true` 时按 GS1 固定长度 AI 依次推进。 */
-    private fun parseSeparatedForm(segments: List<String>, fixedWidth: Boolean): Map<String, String> {
+    /** 把分组段逐个按 AI 前缀切开，固定长度 AI 依次推进。 */
+    private fun parseSeparatedForm(segments: List<String>): Map<String, String> {
         val fields = mutableMapOf<String, String>()
         segments.forEach { segment ->
             var rest = segment.trim()
@@ -74,10 +74,9 @@ object Gs1CodeParser {
                     else -> return@forEach // 未知 AI 长度不定，停止解析而非猜字段
                 }
                 val body = rest.drop(2)
-                val (value, remaining) = when {
-                    ai == "01" -> splitFixed(body, GTIN_LENGTH)
-                    ai == "11" || ai == "17" -> splitFixed(body, DATE_AI_LENGTH)
-                    !fixedWidth -> body.take(BATCH_MAX_LENGTH) to ""
+                val (value, remaining) = when (ai) {
+                    "01" -> splitFixed(body, GTIN_LENGTH)
+                    "11", "17" -> splitFixed(body, DATE_AI_LENGTH)
                     else -> body.take(BATCH_MAX_LENGTH) to ""
                 }
                 if (fields[ai] == null && value.isNotEmpty()) fields[ai] = value

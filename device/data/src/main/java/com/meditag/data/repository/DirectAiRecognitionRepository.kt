@@ -82,12 +82,7 @@ class DirectAiRecognitionRepository @Inject constructor(
         return "%s（视频第 %.1f 秒）".format(Locale.US, base, atMs / 1000.0)
     }
 
-    private fun requireConfigured(): AiSettings {
-        val settings = settingsRepository.load()
-        if (!settings.isConfigured) throw AiRecognitionException("请先在设置里填写 AI 密钥")
-        if (settings.chatEndpoint() == null) throw AiRecognitionException("AI 接口地址不正确，请到设置里检查")
-        return settings
-    }
+    private fun requireConfigured(): AiSettings = settingsRepository.requireConfigured()
 
     /** 端侧条码解码：追溯码优先于商品条码，失败（无码/解码异常）返回空列表，不影响 AI 识别主流程。 */
     private suspend fun decodeCodes(photos: List<MedicinePhoto>): List<String> =

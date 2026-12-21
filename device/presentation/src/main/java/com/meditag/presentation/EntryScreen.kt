@@ -39,7 +39,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,12 +51,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +69,7 @@ import com.meditag.presentation.components.HealthBackButton
 import com.meditag.presentation.components.HealthBanner
 import com.meditag.presentation.components.HealthCard
 import com.meditag.presentation.components.HealthDivider
+import com.meditag.presentation.components.HealthFloatingTitlePill
 import com.meditag.presentation.components.HealthFormRow
 import com.meditag.presentation.components.HealthGlyph
 import com.meditag.presentation.components.HealthIconBadge
@@ -157,66 +153,30 @@ fun EntryScreen(
                 }
                 EntryTopBar(onBack = onBack, compact = compact)
 
-                if (compact) {
-                    val bodyHeight = (viewportHeight - COMPACT_VERTICAL_PADDING * 2 - COMPACT_TOPBAR_HEIGHT - COMPACT_SPACING)
-                        .coerceAtLeast(COMPACT_MIN_BODY_HEIGHT)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(bodyHeight),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
+                val bodyHeight = (viewportHeight - COMPACT_VERTICAL_PADDING * 2 - COMPACT_TOPBAR_HEIGHT - COMPACT_SPACING)
+                    .coerceAtLeast(COMPACT_MIN_BODY_HEIGHT)
+                val columnHeight = if (compact) Modifier.fillMaxHeight() else Modifier
+                Row(
+                    modifier = if (compact) Modifier.fillMaxWidth().height(bodyHeight) else Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(if (compact) LEFT_COLUMN_WEIGHT else 1.04f)
+                            .then(columnHeight),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.weight(LEFT_COLUMN_WEIGHT).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            AiCaptureCard(
-                                state = state,
-                                viewModel = viewModel,
-                                compact = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                onImportPhotos = onImportPhotos,
-                                onOpenScan = { showScanDialog = true },
-                                onOpenInstruction = viewModel::openInstruction,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(RIGHT_COLUMN_WEIGHT).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            val saved = state.savedMedicine
-                            if (saved == null) {
-                                MedicineFormCard(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    compact = true,
-                                    feedback = compactFeedback(state),
-                                    onFieldFocused = { focusedField = it },
-                                    onOpenInstruction = viewModel::openInstruction,
-                                )
-                            } else {
-                                SavedMedicineCard(state = state, viewModel = viewModel, compact = true)
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1.04f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            AiCaptureCard(
-                                state = state,
-                                viewModel = viewModel,
-                                compact = false,
-                                modifier = Modifier.fillMaxWidth(),
-                                onImportPhotos = onImportPhotos,
-                                onOpenScan = { showScanDialog = true },
-                                onOpenInstruction = viewModel::openInstruction,
-                            )
+                        AiCaptureCard(
+                            state = state,
+                            viewModel = viewModel,
+                            compact = compact,
+                            modifier = Modifier.fillMaxWidth(),
+                            onImportPhotos = onImportPhotos,
+                            onOpenScan = { showScanDialog = true },
+                            onOpenInstruction = viewModel::openInstruction,
+                        )
+                        if (!compact) {
                             state.error?.let {
                                 HealthBanner(
                                     text = it,
@@ -226,22 +186,24 @@ fun EntryScreen(
                                 )
                             }
                         }
-                        Column(
-                            modifier = Modifier.weight(0.96f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            val saved = state.savedMedicine
-                            if (saved == null) {
-                                MedicineFormCard(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    compact = false,
-                                    feedback = null,
-                                    onOpenInstruction = viewModel::openInstruction,
-                                )
-                            } else {
-                                SavedMedicineCard(state = state, viewModel = viewModel, compact = false)
-                            }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(if (compact) RIGHT_COLUMN_WEIGHT else 0.96f)
+                            .then(columnHeight),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+                    ) {
+                        if (state.savedMedicine == null) {
+                            MedicineFormCard(
+                                state = state,
+                                viewModel = viewModel,
+                                compact = compact,
+                                feedback = if (compact) compactFeedback(state) else null,
+                                onFieldFocused = { focusedField = it },
+                                onOpenInstruction = viewModel::openInstruction,
+                            )
+                        } else {
+                            SavedMedicineCard(state = state, viewModel = viewModel, compact = compact)
                         }
                     }
                 }
@@ -301,17 +263,17 @@ fun EntryScreen(
     }
 }
 
-/** 紧凑横屏只有一行反馈：识别结果 + 说明书状态，已有说明书时点一下即可重开面板。 */
-private fun compactFeedback(state: EntryViewModel.UiState): String? {
-    val parts = listOfNotNull(
-        state.error ?: state.recognitionHint,
-        if (state.instructionLoading) "正在查说明书…" else state.instructionError,
-        if (state.instruction != null) "点开说明书" else null,
-    )
-    return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
-}
+/** 识别结果 + 说明书状态单行提示（紧凑横屏与普通布局共用）。 */
+private fun statusHint(state: EntryViewModel.UiState, includeError: Boolean): String? = listOfNotNull(
+    if (includeError) state.error ?: state.recognitionHint else state.recognitionHint,
+    if (state.instructionLoading) "正在查说明书…" else state.instructionError,
+    if (state.instruction != null) "点开说明书" else null,
+).joinToString(" · ").takeIf { it.isNotEmpty() }
 
-/** 悬浮在相机上的顶部栏：主页胶囊 + 标题胶囊（白底半透明，保证在取景画面上可读）。 */
+/** 紧凑横屏只有一行反馈：识别结果 + 说明书状态，已有说明书时点一下即可重开面板。 */
+private fun compactFeedback(state: EntryViewModel.UiState): String? = statusHint(state, includeError = true)
+
+/** 悬浮在相机上的顶部栏：主页胶囊 + 标题胶囊。 */
 @Composable
 private fun EntryTopBar(onBack: () -> Unit, compact: Boolean) {
     Row(
@@ -320,22 +282,13 @@ private fun EntryTopBar(onBack: () -> Unit, compact: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         HealthBackButton(onClick = onBack)
-        Surface(
-            shape = CircleShape,
+        HealthFloatingTitlePill(
+            text = "录入药品",
+            fontSize = if (compact) 32 else 36,
+            lineHeight = if (compact) 38 else 46,
+            verticalPadding = 8,
             color = FloatingCardColor,
-            tonalElevation = 0.dp,
-            shadowElevation = 4.dp,
-        ) {
-            Text(
-                text = "录入药品",
-                fontSize = if (compact) 32.sp else ElderlySizes.TitleText,
-                fontWeight = FontWeight.Bold,
-                lineHeight = if (compact) 38.sp else 46.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-            )
-        }
+        )
     }
 }
 
@@ -357,24 +310,22 @@ private fun CaptureOverlay(
     }
     val phase = state.videoPhase
     Box(modifier = Modifier.fillMaxSize()) {
-        // 框外压暗 + 框线：白=等待/停稳，绿=旋转达标，橙=需调整
+        // 框外压暗 + 框线：白=等待/停稳，绿=旋转达标，橙=需调整（4 个矩形代替 Path 布尔运算，省绘制开销）
         Canvas(modifier = Modifier.fillMaxSize()) {
             val left = size.width * GUIDE_LEFT
             val top = size.height * GUIDE_TOP
             val right = size.width * GUIDE_RIGHT
             val bottom = size.height * GUIDE_BOTTOM
-            val radius = CornerRadius(20.dp.toPx())
-            val full = Path().apply { addRect(Rect(0f, 0f, size.width, size.height)) }
-            val hole = Path().apply {
-                addRoundRect(RoundRect(Rect(left, top, right, bottom), radius))
-            }
-            val dim = Path().apply { op(full, hole, PathOperation.Difference) }
-            drawPath(dim, Color.Black.copy(alpha = 0.28f))
+            val dim = Color.Black.copy(alpha = 0.28f)
+            drawRect(dim, Offset(0f, 0f), Size(size.width, top))
+            drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
+            drawRect(dim, Offset(0f, top), Size(left, bottom - top))
+            drawRect(dim, Offset(right, top), Size(size.width - right, bottom - top))
             drawRoundRect(
                 color = toneColor,
                 topLeft = Offset(left, top),
                 size = Size(right - left, bottom - top),
-                cornerRadius = radius,
+                cornerRadius = CornerRadius(20.dp.toPx()),
                 style = Stroke(width = 4.dp.toPx()),
             )
         }
@@ -389,21 +340,13 @@ private fun CaptureOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HealthBackButton(onClick = onBack)
-            Surface(
-                shape = CircleShape,
+            HealthFloatingTitlePill(
+                text = "录入药品",
+                fontSize = 30,
+                lineHeight = 36,
+                verticalPadding = 10,
                 color = FloatingCardColor,
-                tonalElevation = 0.dp,
-                shadowElevation = 4.dp,
-            ) {
-                Text(
-                    text = "录入药品",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                )
-            }
+            )
             OverlayPill(text = phasePillText(state))
         }
 
@@ -681,12 +624,7 @@ private fun AiCaptureCard(
         }
 
         if (!compact) {
-            val hint = listOfNotNull(
-                state.recognitionHint,
-                if (state.instructionLoading) "正在查说明书…" else state.instructionError,
-                if (state.instruction != null) "点开说明书" else null,
-            ).joinToString(" · ").takeIf { it.isNotEmpty() }
-            hint?.let {
+            statusHint(state, includeError = false)?.let {
                 HealthBanner(
                     text = it,
                     containerColor = ElderlyColors.ValidSoft,
@@ -719,14 +657,14 @@ private fun MedicineFormCard(
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 0.dp),
         shadowElevation = 4.dp,
     ) {
+        HealthFormRow(
+            label = "药品名称",
+            value = state.name,
+            onValueChange = viewModel::onNameChange,
+            placeholder = "例如 阿托伐他汀",
+            onFocus = { onFieldFocused(EntryField.NAME) },
+        )
         if (compact) {
-            HealthFormRow(
-                label = "药品名称",
-                value = state.name,
-                onValueChange = viewModel::onNameChange,
-                placeholder = "例如 阿托伐他汀",
-                onFocus = { onFieldFocused(EntryField.NAME) },
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -750,34 +688,7 @@ private fun MedicineFormCard(
                     onFocus = { onFieldFocused(EntryField.DATES) },
                 )
             }
-            if (feedback != null) {
-                Text(
-                    text = feedback,
-                    fontSize = 24.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (state.error != null) MaterialTheme.colorScheme.error else ElderlyColors.OnValidSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenInstruction),
-                )
-            }
-            HealthPillButton(
-                text = if (state.saving) "正在保存…" else "确认入库",
-                onClick = viewModel::confirmAndSave,
-                enabled = !state.saving,
-                icon = Icons.Filled.Check,
-                modifier = Modifier.fillMaxWidth(),
-            )
         } else {
-            HealthFormRow(
-                label = "药品名称",
-                value = state.name,
-                onValueChange = viewModel::onNameChange,
-                placeholder = "例如 阿托伐他汀",
-            )
             HealthDivider()
             HealthFormRow(
                 label = "生产日期",
@@ -793,14 +704,28 @@ private fun MedicineFormCard(
                 placeholder = "如 2027-03",
             )
             Spacer(Modifier.height(12.dp))
-            HealthPillButton(
-                text = if (state.saving) "正在保存…" else "确认入库",
-                onClick = viewModel::confirmAndSave,
-                enabled = !state.saving,
-                icon = Icons.Filled.Check,
-                modifier = Modifier.fillMaxWidth(),
+        }
+        if (compact && feedback != null) {
+            Text(
+                text = feedback,
+                fontSize = 24.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (state.error != null) MaterialTheme.colorScheme.error else ElderlyColors.OnValidSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenInstruction),
             )
         }
+        HealthPillButton(
+            text = if (state.saving) "正在保存…" else "确认入库",
+            onClick = viewModel::confirmAndSave,
+            enabled = !state.saving,
+            icon = Icons.Filled.Check,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -847,104 +772,57 @@ private fun SavedMedicineCard(
 
         val message = state.tagWriteMessage
         val error = state.tagWriteError
-        if (compact) {
-            // 紧凑模式：提示/结果条取代长说明，避免垂直溢出
-            when {
-                message != null -> HealthBanner(
-                    text = message,
-                    containerColor = ElderlyColors.ValidSoft,
-                    contentColor = ElderlyColors.OnValidSoft,
-                    icon = Icons.Filled.CheckCircle,
-                )
-                error != null -> HealthBanner(
-                    text = error,
-                    containerColor = ElderlyColors.ExpiredSoft,
-                    contentColor = ElderlyColors.OnExpiredSoft,
-                    icon = Icons.Filled.Warning,
-                )
-                else -> Text(
-                    text = "点下面按钮，把标签靠近手机背面写入",
-                    fontSize = 24.sp,
-                    lineHeight = 28.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            when {
-                state.awaitingTagWrite -> HealthBanner(
-                    text = "请把标签靠近手机背面…",
-                    containerColor = ElderlyColors.PrimarySoft,
-                    contentColor = ElderlyColors.OnPrimarySoft,
-                    glyph = HealthGlyph.Contactless,
-                )
-                state.bindingTag -> HealthBanner(
-                    text = "正在绑定标签…",
-                    containerColor = ElderlyColors.PrimarySoft,
-                    contentColor = ElderlyColors.OnPrimarySoft,
-                    glyph = HealthGlyph.Contactless,
-                )
-                message == null -> HealthPillButton(
-                    text = "写入标签",
-                    onClick = viewModel::startTagWrite,
-                    enabled = state.savedPackId != null,
-                    glyph = HealthGlyph.Tag,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (error == null) {
-                HealthPillButton(
-                    text = "继续录入下一个",
-                    onClick = viewModel::clearSaved,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
+        // 紧凑模式：提示/结果条取代长说明，避免垂直溢出
+        if (!compact || (message == null && error == null)) {
             Text(
-                text = "下一步：把 NFC 贴纸贴到药盒上，点下面按钮后靠近手机写入",
+                text = if (compact) {
+                    "点下面按钮，把标签靠近手机背面写入"
+                } else {
+                    "下一步：把 NFC 贴纸贴到药盒上，点下面按钮后靠近手机写入"
+                },
                 fontSize = 24.sp,
-                lineHeight = 32.sp,
+                lineHeight = if (compact) 28.sp else 32.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            when {
-                state.awaitingTagWrite -> HealthBanner(
-                    text = "请把标签靠近手机背面…",
-                    containerColor = ElderlyColors.PrimarySoft,
-                    contentColor = ElderlyColors.OnPrimarySoft,
-                    glyph = HealthGlyph.Contactless,
-                )
-
-                state.bindingTag -> HealthBanner(
-                    text = "正在绑定标签…",
-                    containerColor = ElderlyColors.PrimarySoft,
-                    contentColor = ElderlyColors.OnPrimarySoft,
-                    glyph = HealthGlyph.Contactless,
-                )
-
-                else -> HealthPillButton(
-                    text = "写入标签",
-                    onClick = viewModel::startTagWrite,
-                    enabled = state.savedPackId != null,
-                    glyph = HealthGlyph.Tag,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            message?.let {
-                HealthBanner(
-                    text = it,
-                    containerColor = ElderlyColors.ValidSoft,
-                    contentColor = ElderlyColors.OnValidSoft,
-                    icon = Icons.Filled.CheckCircle,
-                )
-            }
-            error?.let {
-                HealthBanner(
-                    text = it,
-                    containerColor = ElderlyColors.ExpiredSoft,
-                    contentColor = ElderlyColors.OnExpiredSoft,
-                    icon = Icons.Filled.Warning,
-                )
-            }
+        }
+        when {
+            state.awaitingTagWrite -> HealthBanner(
+                text = "请把标签靠近手机背面…",
+                containerColor = ElderlyColors.PrimarySoft,
+                contentColor = ElderlyColors.OnPrimarySoft,
+                glyph = HealthGlyph.Contactless,
+            )
+            state.bindingTag -> HealthBanner(
+                text = "正在绑定标签…",
+                containerColor = ElderlyColors.PrimarySoft,
+                contentColor = ElderlyColors.OnPrimarySoft,
+                glyph = HealthGlyph.Contactless,
+            )
+            message == null -> HealthPillButton(
+                text = "写入标签",
+                onClick = viewModel::startTagWrite,
+                enabled = state.savedPackId != null,
+                glyph = HealthGlyph.Tag,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        message?.let {
+            HealthBanner(
+                text = it,
+                containerColor = ElderlyColors.ValidSoft,
+                contentColor = ElderlyColors.OnValidSoft,
+                icon = Icons.Filled.CheckCircle,
+            )
+        }
+        error?.let {
+            HealthBanner(
+                text = it,
+                containerColor = ElderlyColors.ExpiredSoft,
+                contentColor = ElderlyColors.OnExpiredSoft,
+                icon = Icons.Filled.Warning,
+            )
+        }
+        if (!compact || error == null) {
             HealthPillButton(
                 text = "继续录入下一个",
                 onClick = viewModel::clearSaved,

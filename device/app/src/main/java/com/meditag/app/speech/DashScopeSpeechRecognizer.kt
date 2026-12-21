@@ -199,9 +199,7 @@ class DashScopeSpeechRecognizer @Inject constructor(
     }
 
     private fun cleanup(owner: Session) {
-        owner.recording = false
-        owner.recorder?.let { record -> runCatching { record.stop() } }
-        owner.recorder = null
+        stopRecording(owner)
         owner.socket?.let { socket -> runCatching { socket.close(1000, "done") } }
         owner.socket = null
         if (session === owner) session = null

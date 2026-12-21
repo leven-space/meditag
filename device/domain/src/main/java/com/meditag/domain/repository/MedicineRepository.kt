@@ -20,6 +20,12 @@ interface MedicineRepository {
 
     /** 绑定标签 UID → 实物板；标签写坏重贴时以本次覆盖。 */
     suspend fun bindTag(uid: String, packId: String)
+
+    /**
+     * 查询全部药品档案（药箱库存）；状态分类与排序由领域用例统一处理。
+     * 单机模式读取本地档案；读取失败抛 [MedicineRepositoryException]。
+     */
+    suspend fun listMedicines(): List<Medicine>
 }
 
 /** 云端访问失败（网络异常/服务端错误），上层据此显示「网络异常，请重试」。 */

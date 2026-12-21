@@ -104,7 +104,6 @@ data class AiSettings(
         const val DEFAULT_MAX_TOKENS = 32768
         /** 历史默认值（过小，Qwen4 思考模式下必然截断）：读取时自动迁移。 */
         val LEGACY_SMALL_MAX_TOKENS = setOf(1200, 2000)
-        const val LEGACY_DEFAULT_MAX_TOKENS = 1200
         /** 深度思考默认开启（与 qwen4-max 官方默认一致）；关闭时走快速直接回答。 */
         const val DEFAULT_ENABLE_THINKING = true
         const val MIN_TEMPERATURE = 0f

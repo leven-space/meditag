@@ -23,23 +23,13 @@ class LocalMedicineRepository @Inject constructor(
     override suspend fun resolveByTagUid(uid: String): Medicine? {
         val key = uid.trim()
         if (key.isEmpty()) return null
-        return try {
-            store.findByUid(key)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw MedicineRepositoryException("本机档案读取失败，请重试", e)
-        }
+        return guarded("本机档案读取失败，请重试") { store.findByUid(key) }
     }
 
     override suspend fun register(medicine: Medicine, photos: List<MedicinePhoto>): RegisteredMedicine {
         val packId = UUID.randomUUID().toString()
-        val stored = try {
+        val stored = guarded("本机保存失败，请检查存储空间后重试") {
             store.add(medicine, packId, photos)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw MedicineRepositoryException("本机保存失败，请检查存储空间后重试", e)
         }
         return RegisteredMedicine(medicine = stored, packId = packId)
     }
@@ -47,15 +37,24 @@ class LocalMedicineRepository @Inject constructor(
     override suspend fun bindTag(uid: String, packId: String) {
         val tagUid = uid.trim()
         if (tagUid.isEmpty()) throw MedicineRepositoryException("标签内容为空，请重新写入")
-        try {
-            val bound = store.bindTag(tagUid, packId)
-            if (!bound) throw MedicineRepositoryException("找不到要绑定的药品记录，请重新录入")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: MedicineRepositoryException) {
-            throw e
-        } catch (e: Exception) {
-            throw MedicineRepositoryException("本机保存失败，请重试", e)
+        guarded("本机保存失败，请重试") {
+            if (!store.bindTag(tagUid, packId)) {
+                throw MedicineRepositoryException("找不到要绑定的药品记录，请重新录入")
+            }
         }
+    }
+
+    override suspend fun listMedicines(): List<Medicine> =
+        guarded("药箱读取失败，请重试") { store.list() }
+
+    /** 统一异常包装：保留取消异常与领域异常，其余转成面向老人的可读提示。 */
+    private suspend fun <T> guarded(message: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: MedicineRepositoryException) {
+        throw e
+    } catch (e: Exception) {
+        throw MedicineRepositoryException(message, e)
     }
 }

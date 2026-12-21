@@ -1,15 +1,10 @@
 package com.meditag.app.camera
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Size
 import android.view.MotionEvent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -17,9 +12,6 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
@@ -30,31 +22,20 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.meditag.domain.capture.FrameSampler
-import com.meditag.domain.capture.TorchMode
 import com.meditag.presentation.EntryViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -85,60 +66,25 @@ fun AutoCaptureViewfinder(
     showTorchButton: Boolean = true,
 ) {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    var denied by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { allowed ->
-        granted = allowed
-        denied = !allowed
-        if (!allowed && viewModel.uiState.value.captureMode) viewModel.onCameraPermissionDenied()
-    }
-    LaunchedEffect(Unit) {
-        if (!granted) launcher.launch(Manifest.permission.CAMERA)
+    val permission = rememberCameraPermission {
+        if (viewModel.uiState.value.captureMode) viewModel.onCameraPermissionDenied()
     }
     // 非采集态被拒只提示不报错；点「开始录像识别」进入录制态时再请求一次
     LaunchedEffect(state.captureMode) {
-        if (state.captureMode && !granted) launcher.launch(Manifest.permission.CAMERA)
+        if (state.captureMode && !permission.granted) permission.request()
     }
-    if (!granted) {
-        Box(
-            modifier = modifier.background(Color(0xFF16181C)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (denied) "相机权限未开启，可用相册导入或手动输入" else "正在请求相机权限…",
-                color = Color.White,
-                fontSize = 24.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
+    if (!permission.granted) {
+        CameraPermissionPlaceholder(
+            modifier = modifier,
+            text = if (permission.denied) "相机权限未开启，可用相册导入或手动输入" else "正在请求相机权限…",
+        )
         return
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewView = remember {
-        PreviewView(context).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-            // COMPATIBLE = TextureView：圆角裁剪能生效，避免 SurfaceView 溢出卡片圆角
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        }
-    }
-    var torchMode by remember { mutableStateOf(TorchMode.AUTO) }
-    var torchOn by remember { mutableStateOf(false) }
-    var hasFlash by remember { mutableStateOf(false) }
-    val torch = remember {
-        CameraTorch { mode, on, flash ->
-            torchMode = mode
-            torchOn = on
-            hasFlash = flash
-        }
-    }
+    val previewView = remember { createPreviewView(context) }
+    val torchController = rememberTorchController()
+    val torch = torchController.torch
     val session = remember { CameraSession(context, previewView, torch) }
     DisposableEffect(lifecycleOwner) {
         session.start(lifecycleOwner, viewModel)
@@ -181,16 +127,7 @@ fun AutoCaptureViewfinder(
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         // 录制态才显示补光灯按钮：非录制态的悬浮卡片/滚动容器在它上层，避免出现点不动的假按钮
-        if (showTorchButton) {
-            TorchButton(
-                mode = torchMode,
-                torchOn = torchOn,
-                hasFlash = hasFlash,
-                onToggle = { torch.setMode(nextTorchMode(torchMode)) },
-                // 与录制态顶部 64dp 悬浮栏垂直居中对齐
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 10.dp),
-            )
-        }
+        if (showTorchButton) CameraTorchButton(torchController)
     }
 }
 
@@ -237,7 +174,7 @@ private class CameraSession(
                     val cameraProvider = future.get()
                     provider = cameraProvider
                     val preview = Preview.Builder()
-                        .setResolutionSelector(aspectSelector())
+                        .setResolutionSelector(cameraAspectSelector())
                         .build()
                         .also { it.setSurfaceProvider(previewView.surfaceProvider) }
                     val recorder = Recorder.Builder()
@@ -250,7 +187,7 @@ private class CameraSession(
                         .build()
                     val video = VideoCapture.withOutput(recorder)
                     val analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(analysisSelector())
+                        .setResolutionSelector(cameraAnalysisSelector())
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                         .also { it.setAnalyzer(analysisExecutor, ::analyze) }
@@ -443,19 +380,6 @@ private class CameraSession(
             proxy.close()
         }
     }
-
-    private fun aspectSelector(): ResolutionSelector =
-        ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-            .build()
-
-    private fun analysisSelector(): ResolutionSelector =
-        ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-            .setResolutionStrategy(
-                ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
-            )
-            .build()
 
     private companion object {
         /** 端侧质量采样间隔：200ms 一帧，用于实时提示与自动补光。 */

@@ -12,11 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.meditag.app.camera.AutoCaptureViewfinder
 import com.meditag.app.camera.BarcodeScanViewfinder
 import com.meditag.app.camera.GalleryPhotoImporter
@@ -28,6 +33,8 @@ import com.meditag.presentation.AiSettingsViewModel
 import com.meditag.presentation.EntryScreen
 import com.meditag.presentation.EntryViewModel
 import com.meditag.presentation.HomeScreen
+import com.meditag.presentation.InventoryScreen
+import com.meditag.presentation.InventoryViewModel
 import com.meditag.presentation.RecognitionScreen
 import com.meditag.presentation.RecognitionViewModel
 import com.meditag.presentation.theme.ElderlyTheme
@@ -47,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private val entryViewModel: EntryViewModel by viewModels()
     private val recognitionViewModel: RecognitionViewModel by viewModels()
     private val aiSettingsViewModel: AiSettingsViewModel by viewModels()
+    private val inventoryViewModel: InventoryViewModel by viewModels()
     private val tagWriter = NfcTagWriter()
 
     @Inject lateinit var barcodeScanner: BarcodeScanner
@@ -150,13 +158,23 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppNavigation() {
         val aiState by aiSettingsViewModel.uiState.collectAsStateWithLifecycle()
+        val inventoryState by inventoryViewModel.uiState.collectAsStateWithLifecycle()
+
+        // 回到首页或进入药箱时重新读本地档案，录入/绑定标签后摘要即时更新
+        LaunchedEffect(screen) {
+            if (screen == Screen.HOME || screen == Screen.INVENTORY) {
+                inventoryViewModel.refresh()
+            }
+        }
 
         when (screen) {
             Screen.HOME -> HomeScreen(
                 onEntry = { screen = Screen.ENTRY },
                 onRecognize = { screen = Screen.RECOGNITION },
+                onInventory = { screen = Screen.INVENTORY },
                 onOpenSettings = aiSettingsViewModel::open,
                 aiConfigured = aiState.configured,
+                inventorySummary = inventoryState.summary,
             )
             Screen.ENTRY -> EntryScreen(
                 viewModel = entryViewModel,
@@ -174,18 +192,23 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 onImportPhotos = { uris ->
-                    val photos = uris.mapNotNull { uri -> GalleryPhotoImporter.import(this, uri) }
-                        .take(EntryViewModel.MAX_CAPTURE_IMAGES)
-                        .mapIndexed { index, photo ->
-                            EntryViewModel.CapturedPhoto(
-                                face = MedicineFace.entries[index],
-                                bytes = photo.jpeg,
-                            )
+                    // 解码/旋转/压缩多张相册图可能耗时数百毫秒，放 IO 线程避免卡顿
+                    lifecycleScope.launch {
+                        val photos = withContext(Dispatchers.IO) {
+                            uris.mapNotNull { uri -> GalleryPhotoImporter.import(this@MainActivity, uri) }
+                                .take(EntryViewModel.MAX_CAPTURE_IMAGES)
+                                .mapIndexed { index, photo ->
+                                    EntryViewModel.CapturedPhoto(
+                                        face = MedicineFace.entries[index],
+                                        bytes = photo.jpeg,
+                                    )
+                                }
                         }
-                    if (photos.isEmpty()) {
-                        entryViewModel.onPhotosImportFailed()
-                    } else {
-                        entryViewModel.onPhotosImported(photos)
+                        if (photos.isEmpty()) {
+                            entryViewModel.onPhotosImportFailed()
+                        } else {
+                            entryViewModel.onPhotosImported(photos)
+                        }
                     }
                 },
                 scanViewfinder = { modifier, onFound, onUnavailable ->
@@ -206,6 +229,11 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.HOME
                 },
             )
+            Screen.INVENTORY -> InventoryScreen(
+                viewModel = inventoryViewModel,
+                onBack = { screen = Screen.HOME },
+                onEntry = { screen = Screen.ENTRY },
+            )
         }
 
         if (aiState.editing) {
@@ -213,7 +241,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private enum class Screen { HOME, ENTRY, RECOGNITION }
+    private enum class Screen { HOME, ENTRY, RECOGNITION, INVENTORY }
 
     private companion object {
         const val KEY_SCREEN = "meditag_screen"

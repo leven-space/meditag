@@ -2,8 +2,6 @@ package com.meditag.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.meditag.domain.capture.AutoCaptureJudge
-import com.meditag.domain.capture.FrameIssue
 import com.meditag.domain.capture.FrameSample
 import com.meditag.domain.capture.VideoCapturePlan
 import com.meditag.domain.capture.VideoPhase
@@ -12,8 +10,6 @@ import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
 import com.meditag.domain.model.MedicinePhoto
-import com.meditag.domain.model.MedicineQaContext
-import com.meditag.domain.model.MedicineQaExchange
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.scan.BarcodeKind
 import com.meditag.domain.scan.BarcodeResult
@@ -31,13 +27,10 @@ import com.meditag.presentation.speech.StreamingSpeechSynthesizer
 import com.meditag.presentation.speech.VoiceGuide
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /** 取景框当前色调：NEUTRAL 等待，GOOD 达标，WARN 需调整或重复提醒。 */
@@ -57,8 +50,8 @@ class EntryViewModel @Inject constructor(
     private val recognizeMedicine: RecognizeMedicine,
     private val lookupDrugByCode: LookupDrugByCode,
     private val lookupDrugInstruction: LookupDrugInstruction,
-    private val askMedicineQuestion: AskMedicineQuestion,
-    private val speechInput: SpeechInput,
+    askMedicineQuestion: AskMedicineQuestion,
+    speechInput: SpeechInput,
     private val streamingTts: StreamingSpeechSynthesizer,
     private val voiceGuide: VoiceGuide,
 ) : ViewModel() {
@@ -163,22 +156,24 @@ class EntryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
-    /** 只用于取景质量问题的实时提示（不再用于自动拍照）。 */
-    private val judge = AutoCaptureJudge()
+    /** 结果页语音问答协作对象：收音/回答/播报状态机与主录入流程解耦。 */
+    private val qa = QaController(
+        scope = viewModelScope,
+        speechInput = speechInput,
+        streamingTts = streamingTts,
+        voiceGuide = voiceGuide,
+        askMedicineQuestion = askMedicineQuestion,
+        readState = { _uiState.value },
+        writeState = { _uiState.value = it },
+    )
 
-    /** 语音防打扰：同一问题连续出现 2 帧才播报一次，换问题/恢复正常后复位。 */
-    private var spokenIssue: FrameIssue? = null
-    private var pendingIssue: FrameIssue? = null
-    private var pendingIssueSamples = 0
-
-    /** 旋转阶段中段提醒只播一次。 */
-    private var rotateMidpointSpoken = false
-
-    /** 结果页问答请求任务：关闭结果页/重新录制/入库时取消，避免旧回答回写。 */
-    private var qaJob: Job? = null
-
-    /** 语音收音会话代号：停止/重新提问后递增，丢弃旧会话迟到的 partial/result/error。 */
-    private var qaListenAttempt = 0
+    /** 视频引导采集状态机协作对象：阶段推进/取景提示/语音提醒内聚在此。 */
+    private val capture = CaptureController(
+        voiceGuide = voiceGuide,
+        readState = { _uiState.value },
+        writeState = { _uiState.value = it },
+        onFramesReady = ::recognizeCaptured,
+    )
 
     fun onNameChange(value: String) = update { copy(name = value, nameFromAi = false, error = null) }
     fun onProductionDateChange(value: String) = update { copy(productionDate = value, error = null) }
@@ -217,254 +212,42 @@ class EntryViewModel @Inject constructor(
 
     private fun startVideoSession() {
         clearQa()
-        resetIssueTracking()
-        rotateMidpointSpoken = false
-        val state = _uiState.value
-        val prompt = GuidanceSpeech.VIDEO_INTRO
-        _uiState.value = state.copy(
-            captureMode = true,
-            videoRecording = true,
-            videoPhase = VideoPhase.HOLD_FRONT,
-            videoAttempt = state.videoAttempt + 1,
-            phaseProgress = 0f,
-            phaseRemainingMs = VideoCapturePlan.HOLD_FRONT_MS,
-            capturedPhotos = emptyList(),
-            recognitionPhotos = emptyList(),
-            guidance = prompt,
-            frameHint = defaultFrameHint(VideoPhase.HOLD_FRONT),
-            frameTone = FrameTone.NEUTRAL,
-            showInstruction = false,
-            showRecognitionResult = false,
-            savedMedicine = null,
-            savedPackId = null,
-            awaitingTagWrite = false,
-            bindingTag = false,
-            tagWriteMessage = null,
-            tagWriteError = null,
-            error = null,
-            recognitionHint = null,
-            recognizing = false,
-        )
-        voiceGuide.speak(prompt)
+        capture.start()
     }
 
-    /**
-     * 取景器每 100ms 回传录制已进行时长（毫秒），驱动阶段推进、倒计时/进度与语音引导。
-     * 到达 22 秒自动请求收尾；阶段切换时播报新指令，旋转中段提醒一次。
-     */
-    fun onVideoTick(elapsedMs: Long) {
-        val state = _uiState.value
-        if (!state.captureMode || !state.videoRecording) return
-        if (elapsedMs >= VideoCapturePlan.TOTAL_MS) {
-            finishVideoCapture()
-            return
-        }
-        val phase = VideoCapturePlan.phaseAt(elapsedMs)
-        val progress = VideoCapturePlan.phaseProgress(elapsedMs)
-        val remaining = VideoCapturePlan.phaseRemainingMs(elapsedMs)
-        var next = state.copy(
-            videoPhase = phase,
-            phaseProgress = progress,
-            phaseRemainingMs = remaining,
-        )
-        if (phase != state.videoPhase) {
-            resetIssueTracking()
-            val prompt = when (phase) {
-                VideoPhase.ROTATE -> GuidanceSpeech.VIDEO_ROTATE
-                VideoPhase.HOLD_BACK -> GuidanceSpeech.VIDEO_BACK_HOLD
-                else -> state.guidance
-            }
-            next = next.copy(
-                guidance = prompt,
-                frameHint = defaultFrameHint(phase),
-                frameTone = if (phase == VideoPhase.ROTATE) FrameTone.GOOD else FrameTone.NEUTRAL,
-            )
-            if (prompt != null) voiceGuide.speak(prompt)
-        }
-        if (phase == VideoPhase.ROTATE && !rotateMidpointSpoken &&
-            elapsedMs >= VideoCapturePlan.ROTATE_MIDPOINT_MS
-        ) {
-            rotateMidpointSpoken = true
-            voiceGuide.speak(GuidanceSpeech.VIDEO_ROTATE_HALFWAY, interrupt = false)
-        }
-        _uiState.value = next
-    }
+    /** 取景器每 100ms 回传录制已进行时长（毫秒），驱动阶段推进、倒计时/进度与语音引导。 */
+    fun onVideoTick(elapsedMs: Long) = capture.onTick(elapsedMs)
 
-    /** 提前完成或 22 秒到时：请求取景器停止录像并抽帧，期间显示「正在处理视频…」。 */
-    fun finishVideoCapture() {
-        val state = _uiState.value
-        if (!state.captureMode || !state.videoRecording) return
-        resetIssueTracking()
-        val prompt = GuidanceSpeech.VIDEO_FINISHED
-        _uiState.value = state.copy(
-            videoRecording = false,
-            videoPhase = VideoPhase.FINISHING,
-            phaseProgress = 1f,
-            phaseRemainingMs = 0L,
-            frameHint = "正在处理视频…",
-            frameTone = FrameTone.GOOD,
-            guidance = prompt,
-        )
-        voiceGuide.speak(prompt)
-    }
+    /** 提前完成或 22 秒到时：请求取景器停止录像并抽帧。 */
+    fun finishVideoCapture() = capture.finish()
 
-    /**
-     * 取景器停止录像并抽帧完成后的回调：
-     * - 空帧/视频过短：退出录制并提示重录；
-     * - 有帧：退出录制态、进入识别态并上传抽出的视频帧。
-     */
-    fun onVideoFramesReady(frames: List<CapturedPhoto>) {
-        val state = _uiState.value
-        if (!state.captureMode) return
-        if (frames.isEmpty()) {
-            resetIssueTracking()
-            val message = GuidanceSpeech.VIDEO_EMPTY
-            _uiState.value = state.copy(
-                captureMode = false,
-                videoRecording = false,
-                videoPhase = VideoPhase.HOLD_FRONT,
-                phaseProgress = 0f,
-                phaseRemainingMs = 0L,
-                frameHint = null,
-                frameTone = FrameTone.NEUTRAL,
-                guidance = message,
-                error = "视频太短或读取失败，请重新录一次",
-            )
-            voiceGuide.speak(message)
-            return
-        }
-        _uiState.value = state.copy(
-            captureMode = false,
-            videoRecording = false,
-            videoPhase = VideoPhase.HOLD_FRONT,
-            phaseProgress = 0f,
-            phaseRemainingMs = 0L,
-            frameHint = null,
-            frameTone = FrameTone.NEUTRAL,
-            capturedPhotos = frames.take(MAX_CAPTURE_IMAGES),
-            error = null,
-        )
-        recognizeCaptured()
-    }
+    /** 取景器停止录像并抽帧完成后的回调：空帧提示重录，有帧进入识别。 */
+    fun onVideoFramesReady(frames: List<CapturedPhoto>) = capture.onFramesReady(frames)
 
     /** 录像启动失败或录制中异常：退出录制态并给出可读错误与语音。 */
-    fun onVideoCaptureFailed() {
-        val state = _uiState.value
-        if (!state.captureMode) return
-        val message = "录像失败，请重试"
-        resetIssueTracking()
-        _uiState.value = state.copy(
-            captureMode = false,
-            videoRecording = false,
-            videoPhase = VideoPhase.HOLD_FRONT,
-            phaseProgress = 0f,
-            phaseRemainingMs = 0L,
-            frameHint = null,
-            frameTone = FrameTone.NEUTRAL,
-            guidance = message,
-            error = message,
-        )
-        voiceGuide.speak(message)
-    }
+    fun onVideoCaptureFailed() = capture.onFailed()
 
-    /**
-     * 取景器每约 200ms 回传一帧端侧质量样本：
-     * 只用于实时画面提示与语音提醒（不再自动拍照）；旋转阶段忽略「晃动」且不播报问题，避免打断转动。
-     */
-    fun onFrameSample(sample: FrameSample) {
-        val state = _uiState.value
-        if (!state.captureMode || state.recognizing || !state.videoRecording) return
-        if (state.videoPhase == VideoPhase.FINISHING) return
-
-        val issue = judge.issueOf(sample)
-        val visibleIssue = if (state.videoPhase == VideoPhase.ROTATE && issue == FrameIssue.MOVING) null else issue
-        val hint = if (visibleIssue == null) defaultFrameHint(state.videoPhase) else frameHintFor(visibleIssue)
-        val tone = when {
-            visibleIssue != null -> FrameTone.WARN
-            state.videoPhase == VideoPhase.ROTATE -> FrameTone.GOOD
-            else -> FrameTone.NEUTRAL
-        }
-        if (state.frameHint != hint || state.frameTone != tone) {
-            _uiState.value = state.copy(frameHint = hint, frameTone = tone)
-        }
-        if (state.videoPhase == VideoPhase.ROTATE) {
-            resetIssueTracking()
-        } else {
-            speakIssueIfSettled(visibleIssue)
-        }
-    }
+    /** 取景器每约 200ms 回传一帧端侧质量样本：实时提示与语音提醒。 */
+    fun onFrameSample(sample: FrameSample) = capture.onSample(sample)
 
     /** 取消本次录制：退出录制态并清空照片/视频帧、语音与问答状态。 */
     fun cancelCapture() {
-        resetIssueTracking()
-        rotateMidpointSpoken = false
-        cancelQaWork()
+        capture.cancel()
+        qa.cancelWork()
         voiceGuide.stop()
         update {
-            copy(
-                captureMode = false,
-                videoRecording = false,
-                videoPhase = VideoPhase.HOLD_FRONT,
-                phaseProgress = 0f,
-                phaseRemainingMs = 0L,
-                capturedPhotos = emptyList(),
-                recognitionPhotos = emptyList(),
-                guidance = null,
-                frameHint = null,
-                frameTone = FrameTone.NEUTRAL,
-                showRecognitionResult = false,
-                qaMessages = emptyList(),
-                qaListening = false,
-                qaPartial = "",
-                qaThinking = false,
-                qaSpeaking = false,
-                qaError = null,
-                error = null,
-            )
+            withQaCleared().copy(recognitionPhotos = emptyList(), showRecognitionResult = false)
         }
     }
 
     /** 重听当前引导（不重新采集、不查云端）。 */
-    fun replayGuidance() {
-        val text = _uiState.value.guidance ?: _uiState.value.frameHint ?: return
-        voiceGuide.speak(text)
-    }
+    fun replayGuidance() = capture.replayGuidance()
 
     /** 相机权限被拒：提示去系统设置允许，退出录制态并语音说明。 */
-    fun onCameraPermissionDenied() {
-        val message = GuidanceSpeech.PERMISSION_DENIED
-        resetIssueTracking()
-        _uiState.value = _uiState.value.copy(
-            captureMode = false,
-            videoRecording = false,
-            videoPhase = VideoPhase.HOLD_FRONT,
-            phaseProgress = 0f,
-            phaseRemainingMs = 0L,
-            frameHint = null,
-            frameTone = FrameTone.NEUTRAL,
-            guidance = null,
-            error = message,
-        )
-        voiceGuide.speak(message)
-    }
+    fun onCameraPermissionDenied() = capture.onPermissionDenied()
 
     /** 相机启动失败（无后摄/被占用）：退出录制态并提示。 */
-    fun onCameraUnavailable() {
-        val message = GuidanceSpeech.CAMERA_UNAVAILABLE
-        resetIssueTracking()
-        _uiState.value = _uiState.value.copy(
-            captureMode = false,
-            videoRecording = false,
-            videoPhase = VideoPhase.HOLD_FRONT,
-            phaseProgress = 0f,
-            phaseRemainingMs = 0L,
-            frameHint = null,
-            frameTone = FrameTone.NEUTRAL,
-            guidance = null,
-            error = message,
-        )
-        voiceGuide.speak(message)
-    }
+    fun onCameraUnavailable() = capture.onUnavailable()
 
     /**
      * 开始识别已采集的视频抽帧/相册照片：一次上传全部图片（含条形码画面），成功只预填候选，仍须人工确认。
@@ -472,27 +255,14 @@ class EntryViewModel @Inject constructor(
      */
     fun recognizeCaptured() {
         val captured = _uiState.value.capturedPhotos
-        val photos = captured.map {
-            MedicinePhoto(face = it.face, bytes = it.bytes, label = it.label, capturedAtMs = it.capturedAtMs)
-        }
+        val photos = captured.toMedicinePhotos()
         if (photos.isEmpty()) {
             update { copy(error = "请先录制药盒视频或选择照片") }
             return
         }
         val isVideo = RecognitionResultText.isVideoFrames(captured)
-        cancelQaWork()
-        _uiState.value = _uiState.value.copy(
-            recognizing = true,
-            error = null,
-            recognitionHint = null,
-            showRecognitionResult = false,
-            qaMessages = emptyList(),
-            qaListening = false,
-            qaPartial = "",
-            qaThinking = false,
-            qaSpeaking = false,
-            qaError = null,
-        )
+        qa.cancelWork()
+        _uiState.value = _uiState.value.beginRecognition()
         viewModelScope.launch {
             try {
                 val candidate = recognizeMedicine.recognizeByImage(photos)
@@ -541,16 +311,8 @@ class EntryViewModel @Inject constructor(
                     code = candidate.traceCode,
                     autoOpenPanel = false,
                 )
-            } catch (e: AiRecognitionException) {
-                val message = e.message ?: "识别失败，请重试或手动填写"
-                update { copy(recognizing = false, error = message) }
-                voiceGuide.speak(message)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                val message = "识别失败，请重试或手动填写"
-                update { copy(recognizing = false, error = message) }
-                voiceGuide.speak(message)
+                failRecognition(e)
             }
         }
     }
@@ -568,22 +330,12 @@ class EntryViewModel @Inject constructor(
             return
         }
         if (_uiState.value.recognizing) return
-        cancelQaWork()
-        _uiState.value = _uiState.value.copy(
-            recognizing = true,
-            error = null,
-            recognitionHint = null,
+        qa.cancelWork()
+        _uiState.value = _uiState.value.beginRecognition().copy(
             scannedCode = code,
             instruction = null,
             instructionError = null,
             showInstruction = false,
-            showRecognitionResult = false,
-            qaMessages = emptyList(),
-            qaListening = false,
-            qaPartial = "",
-            qaThinking = false,
-            qaSpeaking = false,
-            qaError = null,
         )
         viewModelScope.launch {
             try {
@@ -615,16 +367,8 @@ class EntryViewModel @Inject constructor(
                     )
                 }
                 voiceGuide.speak(prompt)
-            } catch (e: AiRecognitionException) {
-                val message = e.message ?: "识别失败，请重试或手动填写"
-                update { copy(recognizing = false, error = message, instructionLoading = false) }
-                voiceGuide.speak(message)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                val message = "识别失败，请重试或手动填写"
-                update { copy(recognizing = false, error = message, instructionLoading = false) }
-                voiceGuide.speak(message)
+                failRecognition(e, clearInstructionLoading = true)
             }
         }
     }
@@ -685,19 +429,9 @@ class EntryViewModel @Inject constructor(
 
     /** 关闭识别结果页（返回已预填的录入表单），同时停止结果播报与语音问答收音。 */
     fun closeRecognitionResult() {
-        cancelQaWork()
+        qa.cancelWork()
         voiceGuide.stop()
-        update {
-            copy(
-                showRecognitionResult = false,
-                qaMessages = emptyList(),
-                qaListening = false,
-                qaPartial = "",
-                qaThinking = false,
-                qaSpeaking = false,
-                qaError = null,
-            )
-        }
+        update { withQaCleared().copy(showRecognitionResult = false) }
     }
 
     /** 结果页「再听一遍」：先停掉流式播报，再重播药名/日期与关键帧依据摘要（走系统 TTS）。 */
@@ -715,202 +449,21 @@ class EntryViewModel @Inject constructor(
     }
 
     /** 结果页语音提问：停止播报并开始流式收音（麦克风权限由页面先申请）。 */
-    fun startQaListening() {
-        val state = _uiState.value
-        if (!state.showRecognitionResult || state.qaListening || state.qaThinking) return
-        voiceGuide.stop()
-        streamingTts.cancel()
-        val attempt = ++qaListenAttempt
-        update { copy(qaListening = true, qaPartial = "", qaSpeaking = false, qaError = null) }
-        speechInput.start(
-            onPartial = { text -> onQaSpeechPartial(attempt, text) },
-            onResult = { text -> onQaSpeechResult(attempt, text) },
-            onError = { message -> onQaSpeechError(attempt, message) },
-        )
-    }
+    fun startQaListening() = qa.startListening()
 
     /** 再次点击取消收音（不触发提问）。 */
-    fun stopQaListening() {
-        if (!_uiState.value.qaListening) return
-        qaListenAttempt += 1
-        speechInput.stop()
-        update { copy(qaListening = false, qaPartial = "") }
-    }
+    fun stopQaListening() = qa.stopListening()
 
     /** 麦克风权限被拒：给出可读提示并语音播报，不启动识别。 */
-    fun onQaMicPermissionDenied() {
-        val message = "需要麦克风权限才能语音提问，请在系统设置中允许"
-        update { copy(qaListening = false, qaPartial = "", qaError = message) }
-        voiceGuide.speak(message)
-    }
+    fun onQaMicPermissionDenied() = qa.onMicPermissionDenied()
 
     /** 直接提问（ASR 最终转写或快捷问题按钮）：记录问题 → 流式回答 → 分句流式播报。 */
-    fun askQaQuestion(rawQuestion: String) {
-        val question = rawQuestion.trim()
-        val state = _uiState.value
-        if (question.isEmpty() || !state.showRecognitionResult || state.qaThinking) return
-        askQa(question)
-    }
-
-    private fun onQaSpeechPartial(attempt: Int, text: String) {
-        val state = _uiState.value
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaPartial = text) }
-    }
-
-    private fun onQaSpeechResult(attempt: Int, text: String) {
-        val state = _uiState.value
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaListening = false, qaPartial = "") }
-        val question = text.trim()
-        if (question.isEmpty()) {
-            val message = "没听清，请再说一遍"
-            update { copy(qaError = message) }
-            voiceGuide.speak(message)
-            return
-        }
-        askQa(question)
-    }
-
-    private fun onQaSpeechError(attempt: Int, message: String) {
-        val state = _uiState.value
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaListening = false, qaPartial = "", qaError = message) }
-        voiceGuide.speak(message)
-    }
-
-    private fun askQa(question: String) {
-        val state = _uiState.value
-        if (state.qaThinking) return
-        qaListenAttempt += 1
-        speechInput.stop()
-        voiceGuide.stop()
-        qaJob?.cancel()
-        streamingTts.cancel()
-        val history = qaHistory(state.qaMessages)
-        val context = qaContext(state)
-        val splitter = QaSentenceSplitter()
-        update {
-            copy(
-                qaMessages = qaMessages + QaMessage(fromUser = true, text = question),
-                qaListening = false,
-                qaPartial = "",
-                qaThinking = true,
-                qaSpeaking = true,
-                qaError = null,
-            )
-        }
-        val answerBuffer = StringBuilder()
-        val ttsFailed = AtomicBoolean(false)
-        val streamEnded = AtomicBoolean(false)
-        streamingTts.start(
-            onDone = { update { copy(qaSpeaking = false) } },
-            onError = {
-                ttsFailed.set(true)
-                update { copy(qaSpeaking = false) }
-                // 流式 TTS 在回答结束后才失败：这里补播完整回答；流式中失败则在结束时统一回退
-                val answer = answerBuffer.toString().trim()
-                if (streamEnded.get() && answer.isNotEmpty()) voiceGuide.speak(answer)
-            },
-        )
-        qaJob = viewModelScope.launch {
-            try {
-                val answer = askMedicineQuestion(question, context, history) { delta ->
-                    if (delta.isNotEmpty()) {
-                        answerBuffer.append(delta)
-                        val current = _uiState.value
-                        val streamed = QaMessage(fromUser = false, text = answerBuffer.toString())
-                        val messages = if (current.qaMessages.lastOrNull()?.fromUser == false) {
-                            current.qaMessages.dropLast(1) + streamed
-                        } else {
-                            current.qaMessages + streamed
-                        }
-                        _uiState.value = current.copy(qaMessages = messages)
-                        splitter.append(delta).forEach { sentence -> streamingTts.append(sentence) }
-                    }
-                }
-                val finalText = answer.trim()
-                update {
-                    val messages = when {
-                        finalText.isEmpty() -> qaMessages
-                        qaMessages.lastOrNull()?.fromUser == false ->
-                            qaMessages.dropLast(1) + QaMessage(fromUser = false, text = finalText)
-                        else -> qaMessages + QaMessage(fromUser = false, text = finalText)
-                    }
-                    copy(qaThinking = false, qaMessages = messages)
-                }
-                streamEnded.set(true)
-                if (ttsFailed.get()) {
-                    if (finalText.isNotEmpty()) voiceGuide.speak(finalText)
-                } else {
-                    splitter.flush()?.let { streamingTts.append(it) }
-                    streamingTts.finish()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AiRecognitionException) {
-                streamingTts.cancel()
-                val message = e.message ?: QA_FAILED
-                update { copy(qaThinking = false, qaSpeaking = false, qaError = message) }
-                voiceGuide.speak(message)
-            } catch (e: Exception) {
-                streamingTts.cancel()
-                update { copy(qaThinking = false, qaSpeaking = false, qaError = QA_FAILED) }
-                voiceGuide.speak(QA_FAILED)
-            }
-        }
-    }
-
-    /** 把连续的用户提问 + 助手回答配对成历史轮次（未回答的问题不带入下一轮）。 */
-    private fun qaHistory(messages: List<QaMessage>): List<MedicineQaExchange> {
-        val exchanges = mutableListOf<MedicineQaExchange>()
-        var pendingQuestion: String? = null
-        messages.forEach { message ->
-            if (message.fromUser) {
-                pendingQuestion = message.text
-            } else {
-                val question = pendingQuestion
-                if (question != null) {
-                    exchanges += MedicineQaExchange(question, message.text)
-                    pendingQuestion = null
-                }
-            }
-        }
-        return exchanges
-    }
-
-    private fun qaContext(state: UiState): MedicineQaContext = MedicineQaContext(
-        name = state.name.trim().ifEmpty { state.instruction?.name.orEmpty() },
-        productionDate = state.productionDate.trim().ifEmpty { null },
-        expiryDate = state.expiryDate.trim().ifEmpty { null },
-        traceCode = state.aiCandidate?.traceCode ?: state.scannedCode,
-        instruction = state.instruction,
-        fromVideo = RecognitionResultText.isVideoFrames(state.recognitionPhotos),
-        today = LocalDate.now(),
-    )
-
-    /** 取消问答请求、停止收音与流式播报（不修改状态，由调用方统一 copy 清理）。 */
-    private fun cancelQaWork() {
-        qaListenAttempt += 1
-        qaJob?.cancel()
-        qaJob = null
-        speechInput.stop()
-        streamingTts.cancel()
-    }
+    fun askQaQuestion(rawQuestion: String) = qa.askQuestion(rawQuestion)
 
     /** 开始新一轮录制/识别前清空旧问答状态。 */
     private fun clearQa() {
-        cancelQaWork()
-        update {
-            copy(
-                qaMessages = emptyList(),
-                qaListening = false,
-                qaPartial = "",
-                qaThinking = false,
-                qaSpeaking = false,
-                qaError = null,
-            )
-        }
+        qa.cancelWork()
+        update { withQaCleared() }
     }
 
     /**
@@ -919,19 +472,13 @@ class EntryViewModel @Inject constructor(
      */
     fun onPhotosImported(photos: List<CapturedPhoto>) {
         if (photos.isEmpty() || _uiState.value.recognizing) return
-        cancelQaWork()
-        _uiState.value = _uiState.value.copy(
+        qa.cancelWork()
+        _uiState.value = _uiState.value.withQaCleared().copy(
             captureMode = false,
             videoRecording = false,
             capturedPhotos = photos.take(MAX_CAPTURE_IMAGES),
             recognitionPhotos = photos.take(MAX_CAPTURE_IMAGES),
             showRecognitionResult = false,
-            qaMessages = emptyList(),
-            qaListening = false,
-            qaPartial = "",
-            qaThinking = false,
-            qaSpeaking = false,
-            qaError = null,
             error = null,
         )
         recognizeCaptured()
@@ -957,14 +504,7 @@ class EntryViewModel @Inject constructor(
         // 优先用最近一次识别照片/视频帧；AI 失败但用户手动补全时，回退本次已采集的画面
         val photos = s.recognitionPhotos.ifEmpty { s.capturedPhotos }
             .take(MAX_CAPTURE_IMAGES)
-            .map {
-                MedicinePhoto(
-                    face = it.face,
-                    bytes = it.bytes,
-                    label = it.label,
-                    capturedAtMs = it.capturedAtMs,
-                )
-            }
+            .toMedicinePhotos()
         _uiState.value = s.copy(saving = true, error = null)
         viewModelScope.launch {
             _uiState.value = try {
@@ -977,19 +517,13 @@ class EntryViewModel @Inject constructor(
                     confirmedExpiryDate = s.expiryDate,
                     photos = photos,
                 )
-                cancelQaWork()
+                qa.cancelWork()
                 if (_uiState.value.showRecognitionResult) voiceGuide.stop()
-                _uiState.value.copy(
+                _uiState.value.withQaCleared().copy(
                     saving = false,
                     savedMedicine = saved.medicine,
                     savedPackId = saved.packId,
                     showRecognitionResult = false,
-                    qaMessages = emptyList(),
-                    qaListening = false,
-                    qaPartial = "",
-                    qaThinking = false,
-                    qaSpeaking = false,
-                    qaError = null,
                     // 照片/视频帧已由仓储落盘关联，释放内存中的 JPEG 字节
                     capturedPhotos = emptyList(),
                     recognitionPhotos = emptyList(),
@@ -1083,46 +617,46 @@ class EntryViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        cancelQaWork()
+        qa.cancelWork()
         voiceGuide.stop()
         super.onCleared()
     }
 
-    private fun defaultFrameHint(phase: VideoPhase): String = when (phase) {
-        VideoPhase.HOLD_FRONT -> "请把药盒正面朝上，放进框里"
-        VideoPhase.ROTATE -> "慢慢向右转一圈"
-        VideoPhase.HOLD_BACK -> "请把药盒背面朝上，停 3 秒"
-        VideoPhase.FINISHING -> "正在处理视频…"
+    /** 识别失败统一收尾：保留取消语义，错误文案优先用领域异常消息。 */
+    private fun failRecognition(e: Exception, clearInstructionLoading: Boolean = false) {
+        if (e is CancellationException) throw e
+        val message = (e as? AiRecognitionException)?.message ?: "识别失败，请重试或手动填写"
+        update {
+            copy(
+                recognizing = false,
+                error = message,
+                instructionLoading = if (clearInstructionLoading) false else instructionLoading,
+            )
+        }
+        voiceGuide.speak(message)
     }
 
-    private fun resetIssueTracking() {
-        spokenIssue = null
-        pendingIssue = null
-        pendingIssueSamples = 0
-    }
+    /** 清空结果页问答状态（消息/收音/转写/思考/播报/错误）。 */
+    private fun UiState.withQaCleared(): UiState = copy(
+        qaMessages = emptyList(),
+        qaListening = false,
+        qaPartial = "",
+        qaThinking = false,
+        qaSpeaking = false,
+        qaError = null,
+    )
 
-    /** 同一问题连续两帧才播报一次；恢复正常后允许下次再提醒。 */
-    private fun speakIssueIfSettled(issue: FrameIssue?) {
-        if (issue == null) {
-            pendingIssue = null
-            pendingIssueSamples = 0
-            spokenIssue = null
-            return
-        }
-        if (issue == spokenIssue) return
-        if (pendingIssue == issue) {
-            pendingIssueSamples += 1
-        } else {
-            pendingIssue = issue
-            pendingIssueSamples = 1
-        }
-        if (pendingIssueSamples >= ISSUE_SPEAK_SAMPLES) {
-            spokenIssue = issue
-            voiceGuide.speak(frameHintFor(issue))
-        }
-    }
+    /** 进入识别态：清空旧问答与错误/提示，并退出结果页。 */
+    private fun UiState.beginRecognition(): UiState = withQaCleared().copy(
+        recognizing = true,
+        error = null,
+        recognitionHint = null,
+        showRecognitionResult = false,
+    )
 
-    private fun frameHintFor(issue: FrameIssue): String = GuidanceSpeech.issue(issue)
+    private fun List<CapturedPhoto>.toMedicinePhotos(): List<MedicinePhoto> = map {
+        MedicinePhoto(face = it.face, bytes = it.bytes, label = it.label, capturedAtMs = it.capturedAtMs)
+    }
 
     private fun update(block: UiState.() -> UiState) {
         _uiState.value = _uiState.value.block()

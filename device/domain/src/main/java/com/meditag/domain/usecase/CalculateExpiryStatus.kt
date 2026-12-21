@@ -11,14 +11,19 @@ import java.time.format.DateTimeParseException
  */
 class CalculateExpiryStatus {
     operator fun invoke(expiryDate: String?, today: LocalDate = LocalDate.now()): ExpiryStatus {
-        if (expiryDate.isNullOrBlank()) return ExpiryStatus.UNKNOWN
-        val end = parseMonthEnd(expiryDate) ?: return ExpiryStatus.UNKNOWN
+        val end = parseExpiryDate(expiryDate) ?: return ExpiryStatus.UNKNOWN
         val days = java.time.temporal.ChronoUnit.DAYS.between(today, end)
         return when {
             days < 0 -> ExpiryStatus.EXPIRED
             days <= 90 -> ExpiryStatus.EXPIRING
             else -> ExpiryStatus.VALID
         }
+    }
+
+    /** 解析有效期至为具体日期（`YYYY-MM` 取月末）；缺失或格式非法返回 null。 */
+    fun parseExpiryDate(expiryDate: String?): LocalDate? {
+        if (expiryDate.isNullOrBlank()) return null
+        return parseMonthEnd(expiryDate)
     }
 
     private fun parseMonthEnd(value: String): LocalDate? = try {

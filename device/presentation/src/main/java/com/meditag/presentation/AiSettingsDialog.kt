@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,24 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,12 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,7 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.domain.model.AiConnectionTest
 import com.meditag.domain.model.AiModelInfo
+import com.meditag.presentation.components.HealthFormRow
 import com.meditag.presentation.components.HealthPillButton
+import com.meditag.presentation.components.healthOverlayBackdrop
 import com.meditag.presentation.theme.ElderlyColors
 import java.util.Locale
 
@@ -90,9 +78,7 @@ fun AiSettingsDialog(viewModel: AiSettingsViewModel) {
 
     BoxWithConstraints(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .healthOverlayBackdrop()
             .imePadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -291,6 +277,7 @@ private fun ConfigColumn(
     }
 }
 
+/** 设置弹窗输入行：复用公共表单行，仅覆盖行高/标签宽/圆角/内边距保持紧凑布局。 */
 @Composable
 private fun SettingField(
     label: String,
@@ -303,64 +290,21 @@ private fun SettingField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onFocus: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier.height(ElderlySizesDialog.RowHeight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = label,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.width(labelWidth),
-        )
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            ),
-            keyboardOptions = keyboardOptions,
-            visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .then(
-                    if (onFocus != null) {
-                        Modifier.onFocusChanged { if (it.isFocused) onFocus() }
-                    } else {
-                        Modifier
-                    },
-                ),
-            decorationBox = { inner ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            fontSize = 24.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-    }
+    HealthFormRow(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        placeholder = placeholder,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+        dense = true,
+        onFocus = onFocus,
+        labelWidth = labelWidth,
+        fieldHeight = ElderlySizesDialog.RowHeight,
+        fieldRadius = 14.dp,
+        fieldPadding = 12.dp,
+    )
 }
 
 @Composable
@@ -433,15 +377,10 @@ private fun ModelPanel(
 @Composable
 private fun StatusBanner(state: AiSettingsViewModel.UiState) {
     val status = resolveStatus(state)
-    val background = when (status.tone) {
-        StatusTone.NEUTRAL -> ElderlyColors.PrimarySoft
-        StatusTone.SUCCESS -> ElderlyColors.ValidSoft
-        StatusTone.ERROR -> ElderlyColors.ExpiredSoft
-    }
-    val foreground = when (status.tone) {
-        StatusTone.NEUTRAL -> ElderlyColors.OnPrimarySoft
-        StatusTone.SUCCESS -> ElderlyColors.OnValidSoft
-        StatusTone.ERROR -> ElderlyColors.OnExpiredSoft
+    val (background, foreground) = when (status.tone) {
+        StatusTone.NEUTRAL -> ElderlyColors.PrimarySoft to ElderlyColors.OnPrimarySoft
+        StatusTone.SUCCESS -> ElderlyColors.ValidSoft to ElderlyColors.OnValidSoft
+        StatusTone.ERROR -> ElderlyColors.ExpiredSoft to ElderlyColors.OnExpiredSoft
     }
     Box(
         modifier = Modifier
@@ -560,21 +499,15 @@ private fun SmallPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Button(
+    HealthPillButton(
+        text = text,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(ElderlySizesDialog.SmallButtonHeight),
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-    ) {
-        Text(text = text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        height = ElderlySizesDialog.SmallButtonHeight,
+        modifier = modifier,
+    )
 }
 
 private fun modelSummary(info: AiModelInfo): String = buildString {

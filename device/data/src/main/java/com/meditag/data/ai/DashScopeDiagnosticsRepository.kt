@@ -9,17 +9,10 @@ import com.meditag.domain.model.AiModelInfo
 import com.meditag.domain.repository.AiDiagnosticsException
 import com.meditag.domain.repository.AiDiagnosticsRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
@@ -27,8 +20,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * DashScope 模型目录与连通性诊断（设备直连，遵循 DashScope SDK `models().list` 与 Chat Completions 协议）：
@@ -161,36 +152,11 @@ class DashScopeDiagnosticsRepository @Inject constructor(
             compareByDescending<AiModelInfo> { it.supportsVision }.thenBy { it.id.lowercase() },
         )
 
-    private suspend fun request(method: String, url: String, apiKey: String, jsonBody: String?): HttpResult {
-        val builder = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $apiKey")
-            .header("Accept", "application/json")
-        if (method == "POST") {
-            builder.post((jsonBody ?: "{}").toRequestBody(JSON_MEDIA_TYPE))
-        } else {
-            builder.get()
-        }
-        val request = builder.build()
-        return suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
-            continuation.invokeOnCancellation { runCatching { call.cancel() } }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (!continuation.isActive) return
-                    continuation.resumeWithException(mapIoError(e))
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    val code = response.code
-                    val body = response.use { resp ->
-                        runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
-                    }
-                    if (continuation.isActive) continuation.resume(HttpResult(code, body))
-                }
-            })
-        }
-    }
+    private suspend fun request(method: String, url: String, apiKey: String, jsonBody: String?): AiHttpResult =
+        client.awaitJson(
+            buildAiRequest(url, apiKey, jsonBody = if (method == "POST") jsonBody ?: "{}" else null),
+            onIoFailure = ::mapIoError,
+        )
 
     private fun mapIoError(e: IOException): AiDiagnosticsException = when (e) {
         is SocketTimeoutException, is InterruptedIOException ->
@@ -210,8 +176,6 @@ class DashScopeDiagnosticsRepository @Inject constructor(
         else -> "请求失败（$code），请重试"
     }
 
-    private data class HttpResult(val code: Int, val body: String)
-
     private companion object {
         const val TAG = "MeditagAi"
         const val TEST_PROMPT = "请回复 OK"
@@ -224,6 +188,5 @@ class DashScopeDiagnosticsRepository @Inject constructor(
         const val MODEL_PAGE_SIZE = 100
         const val MAX_MODEL_PAGES = 10
         val FALLBACK_HTTP_CODES = setOf(404, 405)
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

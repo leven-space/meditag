@@ -74,57 +74,28 @@ class AiSettingsViewModel @Inject constructor(
         _uiState.value = fromSettings(repository.load(), editing = true)
     }
 
-    fun dismiss() {
-        _uiState.value = _uiState.value.copy(
-            editing = false,
-            error = null,
-            testing = false,
-            loadingModels = false,
-        )
-    }
+    fun dismiss() = update { copy(editing = false, error = null, testing = false, loadingModels = false) }
 
-    fun onApiKeyChange(value: String) {
+    fun onApiKeyChange(value: String) = update {
         // 密钥/地址变更后旧模型列表与测试结果不再可信
-        _uiState.value = _uiState.value.copy(
-            apiKey = value,
-            error = null,
-            models = emptyList(),
-            modelsError = null,
-            testResult = null,
-        )
+        copy(apiKey = value, error = null, models = emptyList(), modelsError = null, testResult = null)
     }
 
-    fun onBaseUrlChange(value: String) {
-        _uiState.value = _uiState.value.copy(
-            baseUrl = value,
-            error = null,
-            models = emptyList(),
-            modelsError = null,
-            testResult = null,
-        )
+    fun onBaseUrlChange(value: String) = update {
+        copy(baseUrl = value, error = null, models = emptyList(), modelsError = null, testResult = null)
     }
 
-    fun onModelChange(value: String) {
-        _uiState.value = _uiState.value.copy(model = value, error = null, testResult = null)
-    }
+    fun onModelChange(value: String) = update { copy(model = value, error = null, testResult = null) }
 
-    fun onTemperatureChange(value: String) {
-        _uiState.value = _uiState.value.copy(temperature = value, error = null)
-    }
+    fun onTemperatureChange(value: String) = update { copy(temperature = value, error = null) }
 
-    fun onMaxTokensChange(value: String) {
-        _uiState.value = _uiState.value.copy(maxTokens = value, error = null)
-    }
+    fun onMaxTokensChange(value: String) = update { copy(maxTokens = value, error = null) }
 
     /** 切换深度思考：Qwen4 下会把思维链预算一起写进请求，故旧测试结果不再可信。 */
-    fun onThinkingToggle(value: Boolean) {
-        _uiState.value = _uiState.value.copy(enableThinking = value, error = null, testResult = null)
-    }
+    fun onThinkingToggle(value: Boolean) = update { copy(enableThinking = value, error = null, testResult = null) }
 
     /** 点选模型列表中的某一项：回填模型 ID 并清除旧测试结果。 */
-    fun selectModel(modelId: String) {
-        _uiState.value = _uiState.value.copy(model = modelId, error = null, testResult = null)
-    }
+    fun selectModel(modelId: String) = update { copy(model = modelId, error = null, testResult = null) }
 
     /** 拉取可用模型列表（支持图像的排前面），展示 ID 与上下文/输出参数。 */
     fun fetchModels() {
@@ -132,17 +103,15 @@ class AiSettingsViewModel @Inject constructor(
         if (state.loadingModels) return
         val apiKey = state.apiKey.trim()
         if (apiKey.isEmpty()) {
-            _uiState.value = state.copy(error = "请填写 AI 密钥（API Key）")
+            invalid(state, "请填写 AI 密钥（API Key）")
             return
         }
         val baseUrl = AiSettings.normalizeBaseUrl(state.baseUrl)
         if (baseUrl == null) {
-            _uiState.value = state.copy(
-                error = "接口地址需以 https:// 或 http:// 开头，例如 https://dashscope.aliyuncs.com/compatible-mode/v1",
-            )
+            invalid(state, BASE_URL_ERROR)
             return
         }
-        _uiState.value = state.copy(loadingModels = true, modelsError = null, error = null)
+        update { copy(loadingModels = true, modelsError = null, error = null) }
         viewModelScope.launch {
             try {
                 val models = diagnostics.listModels(
@@ -153,20 +122,13 @@ class AiSettingsViewModel @Inject constructor(
                         enableThinking = state.enableThinking,
                     ),
                 )
-                _uiState.value = _uiState.value.copy(
-                    models = models,
-                    loadingModels = false,
-                    modelsError = null,
-                )
+                update { copy(models = models, loadingModels = false, modelsError = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiDiagnosticsException) {
-                _uiState.value = _uiState.value.copy(
-                    loadingModels = false,
-                    modelsError = e.message ?: "获取模型列表失败，请重试",
-                )
+                update { copy(loadingModels = false, modelsError = e.message ?: "获取模型列表失败，请重试") }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(loadingModels = false, modelsError = "获取模型列表失败，请重试")
+                update { copy(loadingModels = false, modelsError = "获取模型列表失败，请重试") }
             }
         }
     }
@@ -176,18 +138,20 @@ class AiSettingsViewModel @Inject constructor(
         val state = _uiState.value
         if (state.testing) return
         val draft = validateDraft(state, requireModel = true) ?: return
-        _uiState.value = state.copy(testing = true, testResult = null, error = null)
+        update { copy(testing = true, testResult = null, error = null) }
         viewModelScope.launch {
             try {
                 val result = diagnostics.testConnection(draft)
-                _uiState.value = _uiState.value.copy(testing = false, testResult = result)
+                update { copy(testing = false, testResult = result) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    testing = false,
-                    testResult = AiConnectionTest(false, 0L, draft.model, null, "测试失败，请重试"),
-                )
+                update {
+                    copy(
+                        testing = false,
+                        testResult = AiConnectionTest(false, 0L, draft.model, null, "测试失败，请重试"),
+                    )
+                }
             }
         }
     }
@@ -196,7 +160,7 @@ class AiSettingsViewModel @Inject constructor(
     fun save() {
         val state = _uiState.value
         if (state.loadingModels || state.testing) {
-            _uiState.value = state.copy(error = if (state.testing) "请等待连接测试完成" else "请等待模型列表获取完成")
+            invalid(state, if (state.testing) "请等待连接测试完成" else "请等待模型列表获取完成")
             return
         }
         val draft = validateDraft(state, requireModel = true) ?: return
@@ -210,33 +174,20 @@ class AiSettingsViewModel @Inject constructor(
      */
     private fun validateDraft(state: UiState, requireModel: Boolean): AiSettings? {
         val apiKey = state.apiKey.trim()
-        if (apiKey.isEmpty()) {
-            _uiState.value = state.copy(error = "请填写 AI 密钥（API Key）")
-            return null
-        }
+        if (apiKey.isEmpty()) return invalid(state, "请填写 AI 密钥（API Key）")
         val baseUrl = AiSettings.normalizeBaseUrl(state.baseUrl)
-        if (baseUrl == null) {
-            _uiState.value = state.copy(
-                error = "接口地址需以 https:// 或 http:// 开头，例如 https://dashscope.aliyuncs.com/compatible-mode/v1",
-            )
-            return null
-        }
+            ?: return invalid(state, BASE_URL_ERROR)
         val model = state.model.trim()
-        if (requireModel && model.isEmpty()) {
-            _uiState.value = state.copy(error = "请填写模型名称，例如 qwen4-max")
-            return null
-        }
+        if (requireModel && model.isEmpty()) return invalid(state, "请填写模型名称，例如 qwen4-max")
         val temperature = state.temperature.trim().toFloatOrNull()
         if (temperature == null || !temperature.isFinite() ||
             temperature < AiSettings.MIN_TEMPERATURE || temperature > AiSettings.MAX_TEMPERATURE
         ) {
-            _uiState.value = state.copy(error = "温度需为 0 到 2 之间的数字，例如 0")
-            return null
+            return invalid(state, "温度需为 0 到 2 之间的数字，例如 0")
         }
         val maxTokens = state.maxTokens.trim().toIntOrNull()
         if (maxTokens == null || maxTokens < AiSettings.MIN_MAX_TOKENS || maxTokens > AiSettings.MAX_MAX_TOKENS) {
-            _uiState.value = state.copy(error = "最大输出需为 1 到 262144 之间的整数，例如 32768")
-            return null
+            return invalid(state, "最大输出需为 1 到 262144 之间的整数，例如 32768")
         }
         return AiSettings(
             apiKey = apiKey,
@@ -248,9 +199,21 @@ class AiSettingsViewModel @Inject constructor(
         )
     }
 
+    /** 校验失败：把原因写回当前草稿并返回 null，便于 `?: return` 链式使用。 */
+    private fun invalid(state: UiState, message: String): AiSettings? {
+        _uiState.value = state.copy(error = message)
+        return null
+    }
+
+    private fun update(block: UiState.() -> UiState) {
+        _uiState.value = _uiState.value.block()
+    }
+
     private companion object {
         const val DEFAULT_TEMPERATURE_DRAFT = "0"
         const val DEFAULT_MAX_TOKENS_DRAFT = "32768"
+        const val BASE_URL_ERROR =
+            "接口地址需以 https:// 或 http:// 开头，例如 https://dashscope.aliyuncs.com/compatible-mode/v1"
 
         fun formatTemperature(value: Float): String =
             if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()

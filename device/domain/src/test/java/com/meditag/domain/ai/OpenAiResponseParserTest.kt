@@ -82,6 +82,40 @@ class OpenAiResponseParserTest {
     }
 
     @Test
+    fun `envelope returns finish reason and content from one parse`() {
+        val body = """
+            {"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"name\":{\"value\":\"药\",\"confidence\":0.9}}"}}]}
+        """.trimIndent()
+
+        val envelope = OpenAiResponseParser.parseEnvelope(body)
+
+        assertEquals("stop", envelope?.finishReason)
+        assertEquals("{\"name\":{\"value\":\"药\",\"confidence\":0.9}}", envelope?.content)
+        assertNull(OpenAiResponseParser.parseEnvelope("not json"))
+    }
+
+    @Test
+    fun `stream chunk returns error finish reason and delta together`() {
+        val errorChunk = OpenAiResponseParser.parseStreamChunk(
+            """{"error":{"message":"Invalid API-key provided."}}""",
+        )
+        assertEquals("Invalid API-key provided.", errorChunk.error)
+        assertNull(errorChunk.delta)
+
+        val finalChunk = OpenAiResponseParser.parseStreamChunk(
+            """{"choices":[{"delta":{"content":"最后一句"},"finish_reason":"stop"}]}""",
+        )
+        assertNull(finalChunk.error)
+        assertEquals("stop", finalChunk.finishReason)
+        assertEquals("最后一句", finalChunk.delta)
+
+        val done = OpenAiResponseParser.parseStreamChunk("not json")
+        assertNull(done.error)
+        assertNull(done.finishReason)
+        assertNull(done.delta)
+    }
+
+    @Test
     fun `diagnostics expose finish reason length and sanitize key like text`() {
         val body = """{"choices":[{"finish_reason":"length","message":{"content":""}}],"error":"sk-abcdef123456"}"""
 

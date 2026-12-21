@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -17,10 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meditag.domain.usecase.InventorySummary
 import com.meditag.presentation.components.ElderlyScreen
 import com.meditag.presentation.components.HealthBanner
 import com.meditag.presentation.components.HealthCard
@@ -32,15 +35,18 @@ import com.meditag.presentation.components.LocalElderlyCompact
 import com.meditag.presentation.theme.ElderlyColors
 
 /**
- * 首页（iPhone 健康「摘要」页结构）：标题 + 设置圆钮 + 两张入口卡 + 一条短提示。
+ * 首页（iPhone 健康「摘要」页结构）：标题 + 设置圆钮 + 三张入口卡（录入/识别/我的药箱）+ 一条短提示。
+ * 药箱卡直接带过期/临期数量摘要，老人一眼知道家里有没有过期药。
  * 紧凑横屏（如 904×407dp）下不再显示日期副标题，卡片说明收短，整页一屏排布不滚动。
  */
 @Composable
 fun HomeScreen(
     onEntry: () -> Unit,
     onRecognize: () -> Unit,
+    onInventory: () -> Unit,
     onOpenSettings: () -> Unit,
     aiConfigured: Boolean = true,
+    inventorySummary: InventorySummary = InventorySummary(),
 ) {
     ElderlyScreen {
         // 必须在 ElderlyScreen 内容 lambda 内读取：紧凑标记由外层根据可用高度提供
@@ -78,24 +84,33 @@ fun HomeScreen(
                 actionText = "碰一碰识别",
                 onClick = onRecognize,
             )
+            HomeActionCard(
+                modifier = Modifier.weight(1f),
+                badgeColor = ElderlyColors.Valid,
+                icon = Icons.AutoMirrored.Filled.List,
+                title = "我的药箱",
+                subtitle = inventorySubtitle(inventorySummary),
+                actionText = "查看药箱",
+                onClick = onInventory,
+            )
         }
 
-        if (aiConfigured) {
-            HealthBanner(
-                text = "先录入并贴好标签，以后碰一碰就能查",
-                containerColor = ElderlyColors.PrimarySoft,
-                contentColor = ElderlyColors.OnPrimarySoft,
-                icon = Icons.Filled.Info,
-            )
-        } else {
-            HealthBanner(
-                text = "还没有填写 AI 密钥，点右上角设置填写",
-                containerColor = ElderlyColors.ExpiringSoft,
-                contentColor = ElderlyColors.OnExpiringSoft,
-                icon = Icons.Filled.Info,
-            )
-        }
+        HealthBanner(
+            text = if (aiConfigured) "先录入并贴好标签，以后碰一碰就能查" else "还没有填写 AI 密钥，点右上角设置填写",
+            containerColor = if (aiConfigured) ElderlyColors.PrimarySoft else ElderlyColors.ExpiringSoft,
+            contentColor = if (aiConfigured) ElderlyColors.OnPrimarySoft else ElderlyColors.OnExpiringSoft,
+            icon = Icons.Filled.Info,
+        )
     }
+}
+
+/** 药箱卡摘要：优先提示过期/临期数量，没有风险时显示总数。 */
+private fun inventorySubtitle(summary: InventorySummary): String = when {
+    summary.total == 0 -> "查看已录入药品和有效期"
+    summary.expired > 0 && summary.expiring > 0 -> "过期 ${summary.expired} · 快到期 ${summary.expiring}"
+    summary.expired > 0 -> "有 ${summary.expired} 种药已过期"
+    summary.expiring > 0 -> "有 ${summary.expiring} 种药快到期"
+    else -> "共 ${summary.total} 种，都在有效期"
 }
 
 @Composable
@@ -104,9 +119,10 @@ private fun HomeActionCard(
     subtitle: String,
     actionText: String,
     badgeColor: Color,
-    glyph: HealthGlyph,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glyph: HealthGlyph? = null,
+    icon: ImageVector? = null,
 ) {
     val compact = LocalElderlyCompact.current
     HealthCard(
@@ -127,6 +143,7 @@ private fun HomeActionCard(
                 containerColor = badgeColor,
                 contentColor = Color.White,
                 glyph = glyph,
+                icon = icon,
                 badgeSize = if (compact) 52.dp else 60.dp,
             )
             Column(
@@ -145,6 +162,7 @@ private fun HomeActionCard(
                     fontSize = 24.sp,
                     lineHeight = if (compact) 28.sp else 30.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

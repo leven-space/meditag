@@ -4,6 +4,7 @@
 > 关联：`AGENTS.md`（根级规范）· `device/AGENTS.md`（设备侧约定）· `docs/智能药盒_产品规划文档.md`（v3.5 三层模型）
 > 说明：本阶段**不连接后台**（`server/` / 网页看板不参与设备端运行）。后台与云端代理代码保留在仓库中，但设备端默认装配切到单机实现。
 > 2026-12-21 更新：录入采集已从「六面自动拍照」改为「360° 视频引导录制 + 抽帧识别」，识别成功后自动进入「识别结果」页（关键信息加粗、逐字段 AI 标注来源关键帧、语音播报，并支持系统 ASR + 直连大模型 + 系统 TTS 的药品知识语音问答），提示词升至 `v5`；详见 `docs/设备端_视频引导采集与识别.md`。本文件其余单机架构、NFC 与存储说明仍适用（存储已升级 v2，见 `docs/设备端_存储方案设计.md`）。
+> 2026-12-21 追加：补齐「我的药箱」库存查询（全部药品 / 已过期 / 快到期 / 放心用 / 日期不明），首页三入口卡之一并直接显示过期/临期数量摘要，见 §5.1。
 
 ---
 
@@ -44,10 +45,10 @@
      data（单机实现，Hilt StandaloneModule 装配）
      DirectAiRecognitionRepository（OkHttp 直连）+ ZxingBarcodeScanner
      AiSettingsStore（EncryptedSharedPreferences）· LocalMedicineRepository + LocalMedicineStore（JSON 文件）
-     NfcTagWriter（NDEF 写 + 容量检查 + 回读校验）· StandaloneDeviceAuthRepository（isPaired 恒 true）
+     NfcTagWriter（NDEF 写 + 容量检查 + 回读校验）
 ```
 
-**装配切换**：`data/di/NetworkModule.kt` 只保留网络基础件（OkHttp/Retrofit/ServerConfigStore 等，供后续切回云端）；`data/di/StandaloneModule.kt` 提供单机仓储、LLM OkHttpClient、条码解码器绑定。原 `AiRecognitionRepositoryImpl`（云端代理）、`MedicineRepositoryImpl`、`DeviceAuthRepositoryImpl` 源码保留但不再绑定。
+**装配**：`data/di/StandaloneModule.kt` 统一提供单机仓储、LLM OkHttpClient、条码解码器绑定。单机模式下不可达的云端/配对遗留实现（`NetworkModule`、Retrofit API、云端仓储、配对页与 `DeviceAuthRepository`）已移除以降低耦合与包体，需要切回云端时从 Git 历史恢复。
 
 ---
 
@@ -156,6 +157,17 @@ Content-Type: application/json
 - 领域规则不变：AI 候选**只预填不落库**，必须点「确认入库」；`ConfirmCandidate` 现在同时保留 `traceCode`。
 - 3D 药盒效果图展示已于 2026-12-21 移除（见 `docs/设备端_拍照扫码自动对焦与3D效果图.md` 顶部说明）；识别照片保留用于入库关联存储。
 
+### 5.1 药箱库存查询（「我的药箱」）
+
+- **入口**：首页三张入口卡之一「我的药箱」，卡片副标题直接显示摘要——有过期/临期时优先提示「过期 X · 快到期 Y」，无风险时显示「共 N 种，都在有效期」；返回首页或进入药箱时重新读取本地档案，录入/绑定标签后摘要即时更新。
+- **领域用例** `QueryMedicineInventory`：`repository.listMedicines()` → 统一用 `CalculateExpiryStatus` 判定 `EXPIRED/EXPIRING/VALID/UNKNOWN`（解析失败 `UNKNOWN`，绝不放行）→ 按紧急程度排序：已过期 → 快到期（按有效期升序）→ 放心用 → 日期不明 → 汇总 `InventorySummary(total/expired/expiring/valid/unknown)`。
+- **仓储**：`MedicineRepository` 新增 `listMedicines()`；`LocalMedicineRepository` 读 `LocalMedicineStore.list()`（失败包装为 `MedicineRepositoryException("药箱读取失败，请重试")`）；云端 `MedicineRepositoryImpl` 保留明确报错，不静默返回空列表。
+- **页面** `InventoryScreen` + `InventoryViewModel`：
+  - 顶部过期红色告警条 / 临期橙色告警条；
+  - 状态筛选胶囊（全部 / 已过期 / 快到期 / 放心用 / 日期不明）均带数量，64dp 高满足适老化触控；
+  - 药品卡显示状态色徽章、药名、规格/厂家、有效期至与状态标签；空态引导「去录入药品」，读取失败提供「重新读取」。
+- **单测**：`QueryMedicineInventoryTest`（分类/排序/汇总/筛选/空档案/异常透传）、`LocalMedicineRepositoryTest`（读取与损坏索引包装）、`InventoryViewModelTest`（加载、筛选不重读盘、失败恢复）。
+
 ---
 
 ## 6. NFC 标签：写入 / 读取 / 播报
@@ -216,9 +228,8 @@ NDEF 文本记录，UTF-8 紧凑 JSON：
 | data | `scan/BarcodeScanner.kt` / `scan/ZxingBarcodeScanner.kt` | 改为照片解码接口并实现 |
 | data | `ai/AiSettingsStore.kt` | 新增：加密配置存储 |
 | data | `local/LocalMedicineStore.kt` / `repository/LocalMedicineRepository.kt` | 新增：本地档案 |
-| data | `auth/StandaloneDeviceAuthRepository.kt` | 新增：单机无需配对 |
 | data | `nfc/NfcTagWriter.kt` | 通用 NDEF 文本写入 + 容量检查 + 结果语义 |
-| data | `di/StandaloneModule.kt` / `di/NetworkModule.kt` | 单机装配；网络模块移除云端仓储绑定 |
+| data | `di/StandaloneModule.kt` | 单机装配（云端/配对遗留代码已移除） |
 | presentation | `RecognitionViewModel.kt` / `RecognitionScreen.kt` | 本地读取 + 系统 TTS；入参改为标签原文 |
 | presentation | `EntryViewModel.kt` / `EntryScreen.kt` | 条码识别入口、标签载荷、写入失败原因；去配对态 |
 | presentation | `AiSettingsViewModel.kt` / `AiSettingsDialog.kt` / `BarcodeInputDialog.kt` | 新增：AI 设置与条码输入弹窗 |
@@ -241,4 +252,4 @@ NDEF 文本记录，UTF-8 紧凑 JSON：
 **已知限制**：
 - 标签容量受 NDEF 大小限制，长药名在 NTAG213 上会提示容量不足；
 - 条码模式识别效果取决于模型对编码的知识，识别不出时需手动填写（候选不自动落库，老人可改）；
-- 不连后台时后台看板无数据；切回云端模式需把 `StandaloneModule` 与 `NetworkModule` 的仓储绑定换回。
+- 不连后台时后台看板无数据；切回云端模式需从 Git 历史恢复设备端云端仓储与配对实现，并调整 `StandaloneModule` 绑定。

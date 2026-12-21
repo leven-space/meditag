@@ -8,15 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meditag.domain.scan.BarcodeKind
 import com.meditag.domain.scan.BarcodeResult
+import com.meditag.presentation.components.HealthFloatingTitlePill
 import com.meditag.presentation.components.HealthPillButton
+import com.meditag.presentation.components.healthOverlayBackdrop
 import com.meditag.presentation.theme.ElderlyColors
 
 /**
@@ -63,9 +60,7 @@ fun BarcodeScanDialog(
 
     Box(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .healthOverlayBackdrop(alpha = 0.45f)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Box(
@@ -106,21 +101,13 @@ fun BarcodeScanDialog(
                     containerColor = FloatingSurface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 )
-                Surface(
-                    shape = CircleShape,
+                HealthFloatingTitlePill(
+                    text = "拍照扫码",
+                    fontSize = 30,
+                    lineHeight = 36,
+                    verticalPadding = 10,
                     color = FloatingSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 4.dp,
-                ) {
-                    Text(
-                        text = "拍照扫码",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    )
-                }
+                )
             }
 
             // 取景框：只在未扫到码时显示，避开顶部栏与底部提示/按钮

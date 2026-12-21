@@ -1,5 +1,6 @@
 package com.meditag.domain.usecase
 
+import com.meditag.domain.model.ExpiryStatus
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.MedicineRepository
@@ -31,6 +32,12 @@ class ReadTaggedMedicine(
             status = calculateExpiry(medicine.expiryDate, today),
         )
     }
+
+    /** 标签读取结果：还原的药品档案 + 统一口径的过期状态。 */
+    data class RecognitionResult(
+        val medicine: Medicine,
+        val status: ExpiryStatus,
+    )
 
     companion object {
         const val EMPTY_TAG_MESSAGE = "标签里没有药品信息，请重新录入并写入标签"

@@ -112,13 +112,23 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
         return value
     }
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    /** 十六进制查表：避免对每字节做 String.format，数 MB 照片哈希快一个数量级。 */
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val out = CharArray(digest.size * 2)
+        for (index in digest.indices) {
+            val value = digest[index].toInt() and 0xFF
+            out[index * 2] = HEX_DIGITS[value ushr 4]
+            out[index * 2 + 1] = HEX_DIGITS[value and 0x0F]
+        }
+        return String(out)
+    }
 
     companion object {
         const val MEDIA_DIR = "media/medicines"
         const val MAX_PHOTOS = 6
         const val MAX_PHOTO_BYTES = 8 * 1024 * 1024
         const val MIME_JPEG = "image/jpeg"
+        private const val HEX_DIGITS = "0123456789abcdef"
     }
 }

@@ -31,6 +31,8 @@ class RegisterMedicineTest {
         }
 
         override suspend fun bindTag(uid: String, packId: String) = Unit
+
+        override suspend fun listMedicines(): List<Medicine> = emptyList()
     }
 
     @Test

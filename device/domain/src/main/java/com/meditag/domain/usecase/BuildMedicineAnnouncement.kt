@@ -4,7 +4,7 @@ import com.meditag.domain.model.ExpiryStatus
 
 /**
  * 碰一碰播报文案用例（纯 JVM，可单测）：把药名 + 有效期 + 过期状态拼成一句适合朗读的中文。
- * 只做文案不发声：合成由 [com.meditag.domain.repository.SpeechRepository] 负责，播放由设备侧播放器负责。
+ * 只做文案不发声：合成与播放由设备侧语音实现负责。
  */
 class BuildMedicineAnnouncement {
 

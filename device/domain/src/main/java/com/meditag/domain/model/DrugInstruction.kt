@@ -44,10 +44,28 @@ data class DrugInstruction(
     companion object {
         const val SOURCE_AI_GENERATED = "ai_generated"
 
-        /** 展示字段白名单与顺序（presentation 按此顺序渲染分区，领域层不写 UI 文案）。 */
+        /** 低置信度红线：与识别/扫码用例一致，不达此值不展示药名。 */
+        const val LOW_CONFIDENCE = 0.5f
+
+        /** 展示字段白名单与顺序（presentation 按此顺序渲染分区）。 */
         val CONTENT_FIELDS: List<String> = listOf(
             "name", "genericName", "spec", "manufacturer", "approvalNumber",
             "indications", "usage", "adverseReactions", "contraindications", "precautions", "storage",
+        )
+
+        /** 字段中文名单一来源：说明书提示词、问答提示词与说明书面板共用，避免多处漂移。 */
+        val CONTENT_LABELS: Map<String, String> = linkedMapOf(
+            "name" to "药品名称",
+            "genericName" to "通用名",
+            "spec" to "规格",
+            "manufacturer" to "生产厂家",
+            "approvalNumber" to "批准文号",
+            "indications" to "适应症",
+            "usage" to "用法用量",
+            "adverseReactions" to "不良反应",
+            "contraindications" to "禁忌",
+            "precautions" to "注意事项",
+            "storage" to "贮藏",
         )
     }
 }

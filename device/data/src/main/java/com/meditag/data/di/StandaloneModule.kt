@@ -3,7 +3,6 @@ package com.meditag.data.di
 import android.content.Context
 import com.meditag.data.ai.AiSettingsStore
 import com.meditag.data.ai.DashScopeDiagnosticsRepository
-import com.meditag.data.auth.StandaloneDeviceAuthRepository
 import com.meditag.data.local.LocalMedicineStore
 import com.meditag.data.repository.DirectAiRecognitionRepository
 import com.meditag.data.repository.DirectDrugInfoRepository
@@ -14,7 +13,6 @@ import com.meditag.data.scan.ZxingBarcodeScanner
 import com.meditag.domain.repository.AiDiagnosticsRepository
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.AiSettingsRepository
-import com.meditag.domain.repository.DeviceAuthRepository
 import com.meditag.domain.repository.DrugInfoRepository
 import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
@@ -30,14 +28,11 @@ import javax.inject.Named
 import javax.inject.Singleton
 
 /**
- * 单机模式（当前默认）依赖装配：不连接后台，全部使用设备端实现。
+ * 设备端单机模式依赖装配：不连接后台，全部使用设备端实现。
  * - 药品档案：本地 JSON 文件（[LocalMedicineRepository]）
  * - AI 识别：设备直连 OpenAI 兼容多模态模型（[DirectAiRecognitionRepository]）
  * - AI 配置：本机加密存储（[AiSettingsStore]）
  * - 条码：端侧 ZXing 解码（[ZxingBarcodeScanner]）
- * - 设备身份：单机无需配对（[StandaloneDeviceAuthRepository]）
- *
- * 切回云端模式时，把这里的仓储绑定换回 `NetworkModule` 的云端实现即可。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -69,10 +64,6 @@ object StandaloneModule {
     @Provides
     @Singleton
     fun provideMedicineRepository(impl: LocalMedicineRepository): MedicineRepository = impl
-
-    @Provides
-    @Singleton
-    fun provideDeviceAuthRepository(impl: StandaloneDeviceAuthRepository): DeviceAuthRepository = impl
 
     @Provides
     @Singleton

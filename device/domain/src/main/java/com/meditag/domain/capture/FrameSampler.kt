@@ -27,8 +27,8 @@ class FrameSampler {
             return FrameSample(0f, 0f, 0f, 0f, textCoverage.coerceIn(0f, 1f))
         }
         val brightness = brightnessOf(luma, width, height)
-        val sharpness = sharpnessOf(luma, width, height)
-        val detail = detailOf(luma, width, height)
+        // 清晰度与细节共用同一采样网格与邻域读取，一次遍历同时算完
+        val (sharpness, detail) = sharpnessAndDetailOf(luma, width, height)
         val stability = stabilityOf(luma, width, height)
         return FrameSample(
             brightness = brightness,
@@ -45,9 +45,10 @@ class FrameSampler {
         var count = 0
         var y = 0
         while (y < height) {
+            val rowStart = y * width
             var x = 0
             while (x < width) {
-                sum += luma[y * width + x].toInt() and 0xFF
+                sum += luma[rowStart + x].toInt() and 0xFF
                 count++
                 x += step
             }
@@ -56,48 +57,34 @@ class FrameSampler {
         return if (count == 0) 0f else (sum.toFloat() / count / 255f).coerceIn(0f, 1f)
     }
 
-    private fun sharpnessOf(luma: ByteArray, width: Int, height: Int): Float {
+    private fun sharpnessAndDetailOf(luma: ByteArray, width: Int, height: Int): Pair<Float, Float> {
         val step = max(1, min(width, height) / 96)
-        var sum = 0.0
-        var count = 0
-        var y = 1
-        while (y < height - 1) {
-            var x = 1
-            while (x < width - 1) {
-                val center = luma[y * width + x].toInt() and 0xFF
-                val left = luma[y * width + x - 1].toInt() and 0xFF
-                val right = luma[y * width + x + 1].toInt() and 0xFF
-                val up = luma[(y - 1) * width + x].toInt() and 0xFF
-                val down = luma[(y + 1) * width + x].toInt() and 0xFF
-                sum += abs(center * 4 - left - right - up - down)
-                count++
-                x += step
-            }
-            y += step
-        }
-        if (count == 0) return 0f
-        return (sum / count / 255.0).toFloat().coerceIn(0f, 1f)
-    }
-
-    private fun detailOf(luma: ByteArray, width: Int, height: Int): Float {
-        val step = max(1, min(width, height) / 96)
+        var laplacianSum = 0.0
         var edges = 0
         var count = 0
         var y = 1
         while (y < height - 1) {
+            val rowStart = y * width
+            val prevRow = rowStart - width
+            val nextRow = rowStart + width
             var x = 1
             while (x < width - 1) {
-                val left = luma[y * width + x - 1].toInt() and 0xFF
-                val right = luma[y * width + x + 1].toInt() and 0xFF
-                val up = luma[(y - 1) * width + x].toInt() and 0xFF
-                val down = luma[(y + 1) * width + x].toInt() and 0xFF
+                val center = luma[rowStart + x].toInt() and 0xFF
+                val left = luma[rowStart + x - 1].toInt() and 0xFF
+                val right = luma[rowStart + x + 1].toInt() and 0xFF
+                val up = luma[prevRow + x].toInt() and 0xFF
+                val down = luma[nextRow + x].toInt() and 0xFF
+                laplacianSum += abs(center * 4 - left - right - up - down)
                 if (abs(right - left) + abs(down - up) >= EDGE_THRESHOLD) edges++
                 count++
                 x += step
             }
             y += step
         }
-        return if (count == 0) 0f else (edges.toFloat() / count).coerceIn(0f, 1f)
+        if (count == 0) return 0f to 0f
+        val sharpness = (laplacianSum / count / 255.0).toFloat().coerceIn(0f, 1f)
+        val detail = (edges.toFloat() / count).coerceIn(0f, 1f)
+        return sharpness to detail
     }
 
     private fun stabilityOf(luma: ByteArray, width: Int, height: Int): Float {
@@ -111,8 +98,10 @@ class FrameSampler {
         return (1f - meanDiff * 4f).coerceIn(0f, 1f)
     }
 
+    /** 稳定度网格：大 ROI 按步长抽样（小图仍逐像素，保持原有精度）。 */
     private fun gridOf(luma: ByteArray, width: Int, height: Int): IntArray {
         val grid = IntArray(GRID_COLS * GRID_ROWS)
+        val step = max(1, min(width, height) / GRID_SAMPLE_DIVISOR)
         for (gy in 0 until GRID_ROWS) {
             val y0 = gy * height / GRID_ROWS
             val y1 = max(y0 + 1, (gy + 1) * height / GRID_ROWS)
@@ -123,13 +112,14 @@ class FrameSampler {
                 var count = 0
                 var y = y0
                 while (y < y1 && y < height) {
+                    val rowStart = y * width
                     var x = x0
                     while (x < x1 && x < width) {
-                        sum += luma[y * width + x].toInt() and 0xFF
+                        sum += luma[rowStart + x].toInt() and 0xFF
                         count++
-                        x++
+                        x += step
                     }
-                    y++
+                    y += step
                 }
                 grid[gy * GRID_COLS + gx] = if (count == 0) 0 else sum / count
             }
@@ -142,5 +132,7 @@ class FrameSampler {
         const val GRID_ROWS = 24
         /** 相邻像素差之和 ≥ 此值视为有边缘细节（约两个 24 级灰阶跳变）。 */
         const val EDGE_THRESHOLD = 48
+        /** 网格抽样步长按短边 / 96 计算：小图逐像素，大 ROI 最多约 1/9 采样量。 */
+        const val GRID_SAMPLE_DIVISOR = 96
     }
 }

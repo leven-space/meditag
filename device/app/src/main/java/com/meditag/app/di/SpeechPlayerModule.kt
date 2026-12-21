@@ -3,9 +3,7 @@ package com.meditag.app.di
 import com.meditag.app.speech.AssetVoiceGuide
 import com.meditag.app.speech.DashScopeSpeechRecognizer
 import com.meditag.app.speech.DashScopeSpeechSynthesizer
-import com.meditag.app.speech.MediaPlayerSpeechPlayer
 import com.meditag.presentation.speech.SpeechInput
-import com.meditag.presentation.speech.SpeechPlayer
 import com.meditag.presentation.speech.StreamingSpeechSynthesizer
 import com.meditag.presentation.speech.VoiceGuide
 import dagger.Binds
@@ -23,10 +21,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class SpeechPlayerModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindSpeechPlayer(impl: MediaPlayerSpeechPlayer): SpeechPlayer
 
     @Binds
     @Singleton

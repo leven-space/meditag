@@ -27,6 +27,8 @@ class BindTagTest {
             if (failWith != null) throw failWith
             bound = uid to packId
         }
+
+        override suspend fun listMedicines(): List<Medicine> = emptyList()
     }
 
     @Test

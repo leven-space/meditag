@@ -1,7 +1,9 @@
 package com.meditag.presentation.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,21 +11,36 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,10 +64,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meditag.domain.model.DrugInstruction
+import com.meditag.domain.model.ExpiryStatus
+import com.meditag.presentation.theme.ElderlyColors
 import com.meditag.presentation.theme.ElderlySizes
 
 /**
@@ -381,13 +400,14 @@ fun HealthPillButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     glyph: HealthGlyph? = null,
     icon: ImageVector? = null,
+    height: Dp = ElderlySizes.ButtonHeight,
 ) {
     val compact = LocalElderlyCompact.current
     val foreground = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(ElderlySizes.ButtonHeight),
+        modifier = modifier.height(height),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -486,32 +506,6 @@ fun HealthRing(
     }
 }
 
-/** 分段圆角进度条（六面采集）：对应 Health 的分段指标条。 */
-@Composable
-fun HealthSegmentedProgress(
-    filled: Int,
-    total: Int,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        repeat(total) { index ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(10.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (index < filled) color else MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-            )
-        }
-    }
-}
-
 /** 分组表单行：左侧标签 + 右侧圆角输入槽，行高 64dp（适老化触控下限）。 */
 @Composable
 fun HealthFormRow(
@@ -524,9 +518,13 @@ fun HealthFormRow(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     dense: Boolean = false,
     onFocus: (() -> Unit)? = null,
+    labelWidth: Dp? = null,
+    fieldHeight: Dp = ElderlySizes.FieldHeight,
+    fieldRadius: Dp = ElderlySizes.ControlRadius,
+    fieldPadding: Dp = if (dense) 8.dp else 16.dp,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().height(ElderlySizes.FieldHeight),
+        modifier = modifier.fillMaxWidth().height(fieldHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (dense) 8.dp else 12.dp),
     ) {
@@ -536,6 +534,7 @@ fun HealthFormRow(
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            modifier = if (labelWidth != null) Modifier.width(labelWidth) else Modifier,
         )
         BasicTextField(
             value = value,
@@ -551,7 +550,7 @@ fun HealthFormRow(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier
                 .weight(1f)
-                .height(ElderlySizes.FieldHeight)
+                .height(fieldHeight)
                 .then(
                     if (onFocus != null) {
                         Modifier.onFocusChanged { if (it.isFocused) onFocus() }
@@ -563,9 +562,9 @@ fun HealthFormRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(ElderlySizes.ControlRadius))
+                        .clip(RoundedCornerShape(fieldRadius))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = if (dense) 8.dp else 16.dp),
+                        .padding(horizontal = fieldPadding),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -583,68 +582,6 @@ fun HealthFormRow(
     }
 }
 
-/** 大号居中输入槽（配对页 6 位数字）：80dp 高、40sp 粗体、宽字距。 */
-@Composable
-fun HealthCodeField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontSize = 40.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 10.sp,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface,
-        ),
-        keyboardOptions = keyboardOptions,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        modifier = modifier.fillMaxWidth().height(80.dp),
-        decorationBox = { inner ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(
-                        text = placeholder,
-                        fontSize = 26.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                inner()
-            }
-        },
-    )
-}
-
-/** 品牌徽标：Teal 圆角方块 + 白色胶囊字形（与「感应胶囊」Logo 同构）。 */
-@Composable
-fun HealthBrandMark(
-    modifier: Modifier = Modifier,
-    markSize: Dp = 72.dp,
-) {
-    Box(
-        modifier = modifier
-            .size(markSize)
-            .clip(RoundedCornerShape(markSize * 0.28f))
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) {
-        HealthGlyphIcon(HealthGlyph.Capsule, Color.White, size = markSize * 0.58f)
-    }
-}
-
 /** 卡片内分隔线（1dp 浅灰，不贴边）。 */
 @Composable
 fun HealthDivider(modifier: Modifier = Modifier) {
@@ -655,3 +592,259 @@ fun HealthDivider(modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.outlineVariant),
     )
 }
+
+/** 读取中卡片（识别页 / 药箱页共用）。 */
+@Composable
+fun HealthLoadingCard(text: String, compact: Boolean) {
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = if (compact) PaddingValues(16.dp) else PaddingValues(20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 5.dp,
+                modifier = Modifier.size(44.dp),
+            )
+            Text(
+                text = text,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** 读取失败卡片（识别页 / 药箱页共用）。 */
+@Composable
+fun HealthErrorCard(
+    title: String,
+    message: String,
+    compact: Boolean,
+    onRetry: () -> Unit,
+) {
+    HealthCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = if (compact) PaddingValues(16.dp) else PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            HealthIconBadge(
+                containerColor = ElderlyColors.Expired,
+                contentColor = Color.White,
+                icon = Icons.Filled.Warning,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = message,
+                    fontSize = ElderlySizes.BodyText,
+                    lineHeight = 30.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        HealthPillButton(
+            text = "重新读取",
+            onClick = onRetry,
+            icon = Icons.Filled.Refresh,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 过期状态视觉映射（单一来源）：识别页用长文案，药箱用短标签。 */
+data class ExpiryStatusVisual(
+    val shortLabel: String,
+    val longLabel: String,
+    val icon: ImageVector,
+    val solid: Color,
+    val soft: Color,
+    val onSoft: Color,
+)
+
+fun expiryStatusVisual(status: ExpiryStatus): ExpiryStatusVisual = when (status) {
+    ExpiryStatus.VALID -> ExpiryStatusVisual(
+        shortLabel = "放心用",
+        longLabel = "可以放心使用",
+        icon = Icons.Filled.CheckCircle,
+        solid = ElderlyColors.Valid,
+        soft = ElderlyColors.ValidSoft,
+        onSoft = ElderlyColors.OnValidSoft,
+    )
+
+    ExpiryStatus.EXPIRING -> ExpiryStatusVisual(
+        shortLabel = "快到期",
+        longLabel = "快到期，请优先使用",
+        icon = Icons.Filled.DateRange,
+        solid = ElderlyColors.Expiring,
+        soft = ElderlyColors.ExpiringSoft,
+        onSoft = ElderlyColors.OnExpiringSoft,
+    )
+
+    ExpiryStatus.EXPIRED -> ExpiryStatusVisual(
+        shortLabel = "已过期",
+        longLabel = "已过期，请勿服用",
+        icon = Icons.Filled.Warning,
+        solid = ElderlyColors.Expired,
+        soft = ElderlyColors.ExpiredSoft,
+        onSoft = ElderlyColors.OnExpiredSoft,
+    )
+
+    ExpiryStatus.UNKNOWN -> ExpiryStatusVisual(
+        shortLabel = "日期不明",
+        longLabel = "日期不清楚，请家人核对",
+        icon = Icons.Filled.Info,
+        solid = ElderlyColors.Unknown,
+        soft = ElderlyColors.UnknownSoft,
+        onSoft = ElderlyColors.OnUnknownSoft,
+    )
+}
+
+/** 应用内全屏遮罩的统一背景：压暗 + 系统栏/刘海安全区（弹窗与面板共用）。 */
+@Composable
+fun Modifier.healthOverlayBackdrop(alpha: Float = 0.35f): Modifier = this
+    .fillMaxSize()
+    .background(Color.Black.copy(alpha = alpha))
+    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+
+/** 悬浮在相机画面上的白色标题胶囊（录入页 / 扫码面板共用）。 */
+@Composable
+fun HealthFloatingTitlePill(
+    text: String,
+    fontSize: Int,
+    lineHeight: Int,
+    verticalPadding: Int,
+    color: Color = Color.White.copy(alpha = 0.92f),
+) {
+    Surface(
+        shape = CircleShape,
+        color = color,
+        tonalElevation = 0.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = text,
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = lineHeight.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = verticalPadding.dp),
+        )
+    }
+}
+
+/** 应用内全屏遮罩面板（说明书 / 识别结果共用）：标题栏 + 可滚动内容 + 底部按钮栏。 */
+@Composable
+fun HealthOverlayPanel(
+    title: String,
+    onClose: () -> Unit,
+    footer: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Box(
+        modifier = Modifier.healthOverlayBackdrop().padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(ElderlySizes.CardRadius),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = ElderlySizes.CardTitleText,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "关闭",
+                        fontSize = ElderlySizes.BodyText,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(modifier = Modifier.widthIn(max = ElderlySizes.ContentMaxWidth)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            content = content,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = footer,
+                )
+            }
+        }
+    }
+}
+
+/** 说明书要点分区（说明书全屏面板与识别结果页共用）：字段中文名取自领域层单一来源。 */
+@Composable
+fun HealthInstructionSections(instruction: DrugInstruction, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        instructionSections(instruction).forEach { (label, value) ->
+            HealthCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = label,
+                    fontSize = ElderlySizes.BodyText,
+                    fontWeight = FontWeight.Bold,
+                    color = ElderlyColors.OnPrimarySoft,
+                )
+                Text(
+                    text = value,
+                    fontSize = ElderlySizes.BodyText,
+                    lineHeight = 32.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** 说明书要点按固定顺序取非空字段。 */
+internal fun instructionSections(instruction: DrugInstruction): List<Pair<String, String>> =
+    DrugInstruction.CONTENT_FIELDS.mapNotNull { key ->
+        instruction.field(key)?.takeIf { it.isNotBlank() }?.let { DrugInstruction.CONTENT_LABELS.getValue(key) to it }
+    }

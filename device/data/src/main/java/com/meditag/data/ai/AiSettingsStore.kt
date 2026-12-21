@@ -30,7 +30,21 @@ class AiSettingsStore @Inject constructor(
         )
     }
 
+    /**
+     * 进程内缓存：识别/说明书/问答/ASR/TTS 每次调用都会 load()，
+     * 避免反复走 Keystore 解密与读盘；保存时同步更新缓存。
+     */
+    @Volatile
+    private var cached: AiSettings? = null
+
     override fun load(): AiSettings {
+        cached?.let { return it }
+        val loaded = readFromPrefs()
+        cached = loaded
+        return loaded
+    }
+
+    private fun readFromPrefs(): AiSettings {
         val defaults = AiSettings()
         val storedModel = prefs.getString(KEY_MODEL, defaults.model) ?: defaults.model
         val stored = AiSettings(
@@ -66,6 +80,7 @@ class AiSettingsStore @Inject constructor(
             .putInt(KEY_MAX_TOKENS, normalized.maxTokens)
             .putBoolean(KEY_ENABLE_THINKING, normalized.enableThinking)
             .apply()
+        cached = normalized
         return normalized
     }
 

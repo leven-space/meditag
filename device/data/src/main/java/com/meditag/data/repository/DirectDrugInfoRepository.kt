@@ -5,7 +5,6 @@ import com.meditag.domain.ai.DrugInstructionParser
 import com.meditag.domain.ai.DrugInstructionPrompt
 import com.meditag.domain.config.AiSettings
 import com.meditag.domain.model.DrugInstruction
-import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiSettingsRepository
 import com.meditag.domain.repository.DrugInfoRepository
 import kotlinx.coroutines.CancellationException
@@ -36,10 +35,5 @@ class DirectDrugInfoRepository @Inject constructor(
         return DrugInstructionParser.parse(content)
     }
 
-    private fun requireConfigured(): AiSettings {
-        val settings = settingsRepository.load()
-        if (!settings.isConfigured) throw AiRecognitionException("请先在设置里填写 AI 密钥")
-        if (settings.chatEndpoint() == null) throw AiRecognitionException("AI 接口地址不正确，请到设置里检查")
-        return settings
-    }
+    private fun requireConfigured(): AiSettings = settingsRepository.requireConfigured()
 }

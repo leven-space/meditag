@@ -20,7 +20,8 @@ object FullFrameLuma {
 
     private const val MAX_SIDE = 640
 
-    fun read(proxy: ImageProxy): LumaRoi? {
+    /** [reuse] 传入同尺寸数组可复用上一帧缓冲，避免每帧分配约 300KB。 */
+    fun read(proxy: ImageProxy, reuse: ByteArray? = null): LumaRoi? {
         val plane = proxy.planes.firstOrNull() ?: return null
         val width = proxy.width
         val height = proxy.height
@@ -28,17 +29,19 @@ object FullFrameLuma {
         val step = maxOf(1, maxOf(width, height) / MAX_SIDE)
         val outW = width / step
         val outH = height / step
+        val size = outW * outH
         if (outW <= 0 || outH <= 0) return null
         val buffer = plane.buffer
         val limit = buffer.limit()
         val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        val luma = ByteArray(outW * outH)
+        val colStep = step * plane.pixelStride
+        val luma = if (reuse != null && reuse.size == size) reuse else ByteArray(size)
         for (oy in 0 until outH) {
-            val row = oy * step * rowStride
+            var index = oy * step * rowStride
+            val outRow = oy * outW
             for (ox in 0 until outW) {
-                val index = row + ox * step * pixelStride
-                luma[oy * outW + ox] = if (index in 0 until limit) buffer.get(index) else 0
+                luma[outRow + ox] = if (index in 0 until limit) buffer.get(index) else 0
+                index += colStep
             }
         }
         return LumaRoi(outW, outH, luma)
@@ -112,14 +115,27 @@ object RoiCrop {
         val pixelStride = plane.pixelStride
         val limit = buffer.limit()
         val luma = ByteArray(outW * outH)
+        val rotationNormalized = ((rotation % 360) + 360) % 360
+        val x0 = rect[0]
+        val y0 = rect[1]
+        val rowStepX = stepX * pixelStride
+        val colStepX = stepX * rowStride
 
+        // 按旋转方向展开成「每行起点 + 固定步长」的线性下标推进，
+        // 避免逐像素调用映射函数与分配 PixelPoint（480×360 ROI 每帧少分配约 17 万个对象）。
         for (oy in 0 until outH) {
-            val displayY = rect[1] + oy * stepY
+            val displayY = y0 + oy * stepY
+            val (base, delta) = when (rotationNormalized) {
+                90 -> (sensorH - 1 - x0) * rowStride + displayY * pixelStride to -colStepX
+                180 -> (sensorH - 1 - displayY) * rowStride + (sensorW - 1 - x0) * pixelStride to -rowStepX
+                270 -> x0 * rowStride + (sensorW - 1 - displayY) * pixelStride to colStepX
+                else -> displayY * rowStride + x0 * pixelStride to rowStepX
+            }
+            var index = base
+            val outRow = oy * outW
             for (ox in 0 until outW) {
-                val displayX = rect[0] + ox * stepX
-                val point = RoiGeometry.displayToSensor(displayX, displayY, rotation, sensorW, sensorH)
-                val index = point.y * rowStride + point.x * pixelStride
-                luma[oy * outW + ox] = if (index in 0 until limit) buffer.get(index) else 0
+                luma[outRow + ox] = if (index in 0 until limit) buffer.get(index) else 0
+                index += delta
             }
         }
         return LumaRoi(outW, outH, luma)

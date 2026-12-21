@@ -15,7 +15,7 @@ object GalleryPhotoImporter {
     fun import(context: Context, uri: Uri): ProcessedPhoto? = try {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?.takeIf { it.isNotEmpty() } ?: return null
-        PhotoProcessor.process(bytes, exifRotation(context, uri))
+        PhotoProcessor.process(bytes, exifRotation(bytes))
     } catch (_: OutOfMemoryError) {
         null
     } catch (_: Exception) {
@@ -23,9 +23,8 @@ object GalleryPhotoImporter {
     }
 
     /** 相册照片常带 EXIF 方向标记（传感器是横的、显示是竖的），不转正会让药名躺倒。 */
-    private fun exifRotation(context: Context, uri: Uri): Int = try {
-        val exif = context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
-            ?: return 0
+    private fun exifRotation(bytes: ByteArray): Int = try {
+        val exif = ExifInterface(bytes.inputStream())
         when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90
             ExifInterface.ORIENTATION_ROTATE_180 -> 180

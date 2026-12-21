@@ -41,8 +41,11 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
             var current = pixels
             var currentWidth = width
             var currentHeight = height
+            val reader = newReader()
             repeat(ROTATIONS) { rotation ->
-                decodeOnce(RGBLuminanceSource(currentWidth, currentHeight, current))?.let { return classify(it) }
+                decodeOnce(reader, RGBLuminanceSource(currentWidth, currentHeight, current))?.let {
+                    return classify(it)
+                }
                 if (rotation < ROTATIONS - 1) {
                     val rotated = rotatePixelsClockwise(current, currentWidth, currentHeight)
                     current = rotated.first
@@ -65,13 +68,14 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
             var current = luma
             var currentWidth = width
             var currentHeight = height
+            val reader = newReader()
             repeat(ROTATIONS) { rotation ->
                 val source = PlanarYUVLuminanceSource(
                     current, currentWidth, currentHeight,
                     0, 0, currentWidth, currentHeight,
                     false,
                 )
-                decodeOnce(source)?.let { return classify(it) }
+                decodeOnce(reader, source)?.let { return classify(it) }
                 if (rotation < ROTATIONS - 1) {
                     val rotated = rotateLumaClockwise(current, currentWidth, currentHeight)
                     current = rotated.first
@@ -85,9 +89,10 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
         }
     }
 
-    private fun decodeOnce(source: LuminanceSource): Result? {
+    private fun newReader(): MultiFormatReader = MultiFormatReader().apply { setHints(HINTS) }
+
+    private fun decodeOnce(reader: MultiFormatReader, source: LuminanceSource): Result? {
         val binary = BinaryBitmap(HybridBinarizer(source))
-        val reader = MultiFormatReader().apply { setHints(HINTS) }
         return try {
             reader.decodeWithState(binary)
         } catch (_: NotFoundException) {
@@ -146,6 +151,7 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
 
     private companion object {
         const val MAX_SIDE_PX = 1600
+        /** 四个方向各试一次（GS1 DataMatrix 对旋转方向敏感，药盒横放/竖放都能读）。 */
         const val ROTATIONS = 4
 
         val HINTS: Map<DecodeHintType, Any> = mapOf(

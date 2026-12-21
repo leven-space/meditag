@@ -105,6 +105,8 @@ class ReadTaggedMedicineTest {
         ): RegisteredMedicine = error("不应触发")
 
         override suspend fun bindTag(uid: String, packId: String) = error("不应触发")
+
+        override suspend fun listMedicines(): List<Medicine> = error("不应触发")
     }
 
     private companion object {

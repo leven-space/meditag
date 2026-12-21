@@ -48,12 +48,7 @@ class DirectMedicineQaRepository @Inject constructor(
         return content.trim().ifEmpty { throw AiRecognitionException("AI 没有给出回答，请再问一次") }
     }
 
-    private fun requireConfigured(): AiSettings {
-        val settings = settingsRepository.load()
-        if (!settings.isConfigured) throw AiRecognitionException("请先在设置里填写 AI 密钥")
-        if (settings.chatEndpoint() == null) throw AiRecognitionException("AI 接口地址不正确，请到设置里检查")
-        return settings
-    }
+    private fun requireConfigured(): AiSettings = settingsRepository.requireConfigured()
 
     private companion object {
         /** 只带最近 4 轮问答历史：足够追问上下文，又不会让老人等待太久。 */
