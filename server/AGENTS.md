@@ -9,6 +9,7 @@
 - `domain/`：JPA 实体；`dto/`：请求/响应 DTO，与实体分离。
 
 ## 约定
+- UI/UX 开发阶段开关 `meditag.dev.uiux-stage`（环境变量 `MEDITAG_UIUX_STAGE`，默认 `false`）：开启时 `AuthInterceptor` 对无凭证请求回退为默认管理员预览会话，`UiUxStageGate` 关闭 `/auth/sms-code|register|login` 与 `/devices/pairing-codes|pair`（403 `FEATURE_DISABLED`）。`prod`/`production`/`postgres` profile 下禁止开启，上线前必须关闭。
 - 上报幂等以 `id`（UUID）为键，见 `MedicineService.createBatch`（多板建档一次事务）。
 - 过期状态口径与 API 契约一致：`valid / expiring / expired / unknown`，解析失败一律 `unknown`，绝不放行。
 - **AI Key 只在服务端**：优先读取后台配置中心录入的密钥（`system_secret` 表 AES-GCM 密文，主密钥只来自环境变量 `MEDTAG_MASTER_KEY`），未录入时回退环境变量 `DASHSCOPE_API_KEY`；明文只允许在 `SecretStore`/`RuntimeConfigService` 与 `AiRecognitionService`/`SpeechService` 调用中使用，禁止落库、写日志、响应回显或提交仓库。未配置时 AI 接口返回 503，不影响其余接口。

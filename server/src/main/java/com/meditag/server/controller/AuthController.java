@@ -2,6 +2,7 @@ package com.meditag.server.controller;
 
 import com.meditag.server.auth.AuthContext;
 import com.meditag.server.auth.AuthCookies;
+import com.meditag.server.config.UiUxStageGate;
 import com.meditag.server.dto.*;
 import com.meditag.server.service.AuthService;
 import com.meditag.server.service.RuntimeConfigService;
@@ -23,15 +24,18 @@ public class AuthController {
     private final AuthService authService;
     private final SmsCodeService smsCodeService;
     private final RuntimeConfigService runtimeConfig;
+    private final UiUxStageGate stageGate;
 
     @PostMapping("/sms-code")
     public SmsCodeResponse smsCode(@Valid @RequestBody SmsCodeRequest req) {
+        stageGate.reject("网页登录与注册");
         return smsCodeService.send(req.phone(), req.scene());
     }
 
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest req,
                                  HttpServletRequest request, HttpServletResponse response) {
+        stageGate.reject("网页登录与注册");
         AuthResponse body = authService.register(req, request.getHeader(HttpHeaders.USER_AGENT));
         writeCookies(response, body);
         return body;
@@ -40,6 +44,7 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req,
                               HttpServletRequest request, HttpServletResponse response) {
+        stageGate.reject("网页登录与注册");
         AuthResponse body = authService.login(req, request.getHeader(HttpHeaders.USER_AGENT));
         writeCookies(response, body);
         return body;

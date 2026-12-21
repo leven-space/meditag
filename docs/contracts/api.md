@@ -51,6 +51,7 @@
 - **默认管理员**：手机号 **`13800000000`**，昵称「管理员」，由 Flyway `V2__seed_admin.sql` 写入并归属「默认家庭」，`V3` 迁移为其加上 `is_admin=true`；不做 owner/member 角色矩阵，`is_admin` 只控制配置中心访问。凭固定验证码登录。
 - **设备后台地址**：出厂默认 `http://192.168.31.79:8080`；配对页「服务器设置」可在运行期修改并持久化，换 IP 无需改源码或重装。
 - **Docker 部署**：`server/` 提供 `Dockerfile` 与 `docker-compose.yml`，默认 `postgres` profile 并由 Flyway 初始化表与管理员。
+- **UI/UX 开发阶段开关（仅本地）**：环境变量 `MEDITAG_UIUX_STAGE=true`（对应 `meditag.dev.uiux-stage`）开启后：① 网页业务接口免登录，认证拦截器在无有效凭证时回退为默认管理员（`is_admin=true`）及其第一个家庭的预览会话，`GET /auth/me` 照常返回；② `POST /auth/sms-code`、`/auth/register`、`/auth/login` 与设备注册 `POST /devices/pairing-codes`、`/devices/pair` 返回 `403 FEATURE_DISABLED`（`message` 形如「UI/UX 开发阶段已关闭设备注册」）。默认关闭，`prod`/`production`/`postgres` profile 下开启会启动失败；上线前必须关闭。网页侧对应开关为 `VITE_UIUX_STAGE`（`pnpm dev` 默认开启，`pnpm build` 默认关闭）。
 
 ## 0.3 相对 v3.5 的变更（数据模型）
 
@@ -609,9 +610,9 @@
 { "code": "DUPLICATE_BATCH", "message": "给用户看的中文提示", "existingMedicineId": "uuid" }
 ```
 
-HTTP 状态：`400` 参数校验失败；`401` 未登录/令牌无效（`UNAUTHORIZED`/`INVALID_REFRESH_TOKEN`/`DEVICE_REVOKED`）；`403` 设备令牌访问管理接口（`FORBIDDEN`）；`404` 资源/UID 不存在或跨家庭不可见；`409` 业务冲突（如批号去重、手机号已注册）；`429` 验证码发送过频（`SMS_TOO_FREQUENT`）或 AI 调用超限（`AI_RATE_LIMITED`）；`501` 预留能力未实现；`502` 上游 AI 异常/响应非法（`AI_UPSTREAM_ERROR`/`AI_RESPONSE_INVALID`）；`503` AI Key 未配置/依赖不可用（`AI_UNAVAILABLE`/`SPEECH_UNAVAILABLE`）；`504` AI 调用超时（`AI_TIMEOUT`）。设备端网络失败一律大字提示重试，不排队补报。
+HTTP 状态：`400` 参数校验失败；`401` 未登录/令牌无效（`UNAUTHORIZED`/`INVALID_REFRESH_TOKEN`/`DEVICE_REVOKED`）；`403` 设备令牌访问管理接口（`FORBIDDEN`）或 UI/UX 开发阶段关闭的功能（`FEATURE_DISABLED`）；`404` 资源/UID 不存在或跨家庭不可见；`409` 业务冲突（如批号去重、手机号已注册）；`429` 验证码发送过频（`SMS_TOO_FREQUENT`）或 AI 调用超限（`AI_RATE_LIMITED`）；`501` 预留能力未实现；`502` 上游 AI 异常/响应非法（`AI_UPSTREAM_ERROR`/`AI_RESPONSE_INVALID`）；`503` AI Key 未配置/依赖不可用（`AI_UNAVAILABLE`/`SPEECH_UNAVAILABLE`）；`504` AI 调用超时（`AI_TIMEOUT`）。设备端网络失败一律大字提示重试，不排队补报。
 
-**通用错误码**：`UNAUTHORIZED`、`FORBIDDEN`、`INVALID_SMS_CODE`、`SMS_TOO_FREQUENT`、`PHONE_ALREADY_REGISTERED`、`USER_NOT_FOUND`、`INVALID_REFRESH_TOKEN`、`PAIRING_CODE_INVALID`、`DEVICE_REVOKED`、`NOT_FOUND`、`DUPLICATE_BATCH`、`VALIDATION_ERROR`、`SPEECH_FAILED`、`SPEECH_UNAVAILABLE`、`AI_UNAVAILABLE`、`AI_RATE_LIMITED`、`AI_TIMEOUT`、`AI_UPSTREAM_ERROR`、`AI_RESPONSE_INVALID`。
+**通用错误码**：`UNAUTHORIZED`、`FORBIDDEN`、`FEATURE_DISABLED`、`INVALID_SMS_CODE`、`SMS_TOO_FREQUENT`、`PHONE_ALREADY_REGISTERED`、`USER_NOT_FOUND`、`INVALID_REFRESH_TOKEN`、`PAIRING_CODE_INVALID`、`DEVICE_REVOKED`、`NOT_FOUND`、`DUPLICATE_BATCH`、`VALIDATION_ERROR`、`SPEECH_FAILED`、`SPEECH_UNAVAILABLE`、`AI_UNAVAILABLE`、`AI_RATE_LIMITED`、`AI_TIMEOUT`、`AI_UPSTREAM_ERROR`、`AI_RESPONSE_INVALID`。
 
 ## 过期状态枚举（resultStatus）
 

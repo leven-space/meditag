@@ -1,6 +1,7 @@
 package com.meditag.server.controller;
 
 import com.meditag.server.auth.AuthContext;
+import com.meditag.server.config.UiUxStageGate;
 import com.meditag.server.dto.*;
 import com.meditag.server.service.DeviceService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,9 +19,11 @@ import java.util.List;
 public class DeviceController {
 
     private final DeviceService service;
+    private final UiUxStageGate stageGate;
 
     @PostMapping("/pairing-codes")
     public PairingCodeResponse createPairingCode() {
+        stageGate.reject("设备注册");
         return service.createPairingCode(AuthContext.familyId(), AuthContext.userId());
     }
 
@@ -28,6 +31,7 @@ public class DeviceController {
     @PostMapping("/pair")
     public PairDeviceResponse pair(@Valid @RequestBody PairDeviceRequest req,
                                    HttpServletRequest request) {
+        stageGate.reject("设备注册");
         return service.pair(req, request.getRemoteAddr());
     }
 

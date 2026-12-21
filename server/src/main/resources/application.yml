@@ -25,6 +25,9 @@ server:
 
 # 云端 AI（百炼）配置：配置中心数据库值优先（热生效），环境变量/下列默认值兜底
 meditag:
+  # UI/UX 开发阶段开关（仅本地开发）：true 时网页免登录（默认管理员），并关闭网页登录/注册与设备注册接口
+  dev:
+    uiux-stage: ${MEDITAG_UIUX_STAGE:false}
   security:
     # 密钥加密主密钥：只从环境变量注入，不落库、不进代码；未配置时无法保存/解密数据库密钥
     master-key: ${MEDTAG_MASTER_KEY:}

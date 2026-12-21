@@ -1,8 +1,12 @@
 package com.meditag.server.auth;
 
+import com.meditag.server.config.UiUxStageGate;
+import com.meditag.server.domain.AppUser;
 import com.meditag.server.domain.AuthSession;
 import com.meditag.server.domain.Device;
+import com.meditag.server.domain.FamilyMember;
 import com.meditag.server.exception.ApiException;
+import com.meditag.server.repository.AppUserRepository;
 import com.meditag.server.repository.AuthSessionRepository;
 import com.meditag.server.repository.DeviceRepository;
 import com.meditag.server.repository.FamilyMemberRepository;
@@ -18,19 +22,29 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * 认证拦截器：解析 access token（Cookie 或 Bearer）或设备令牌，写入 {@link AuthContext}。
  * 设备令牌访问管理接口时返回 403；未认证返回 401。
+ * UI/UX 开发阶段（{@link UiUxStageGate}）开启时，未带有效凭证的请求回退为默认管理员的预览会话。
  */
 @Component
 @RequiredArgsConstructor
 public class AuthInterceptor implements HandlerInterceptor {
 
+    /** 预览会话有效期：仅用于满足 /auth/me 与家庭切换的会话查询，令牌不被前端持有。 */
+    private static final Duration PREVIEW_SESSION_TTL = Duration.ofDays(365);
+
     private final AuthSessionRepository sessionRepository;
     private final DeviceRepository deviceRepository;
     private final FamilyMemberRepository familyMemberRepository;
+    private final AppUserRepository userRepository;
+    private final UiUxStageGate uiUxStageGate;
     private final Clock clock;
+
+    /** UI/UX 阶段复用的预览会话 id（单例内缓存，库被清理后自动重建）。 */
+    private volatile String previewSessionId;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -47,6 +61,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         AuthContext.Principal principal = accessToken == null ? null : resolveUser(accessToken);
         if (principal == null && bearer != null) {
             principal = resolveDevice(bearer);
+        }
+        if (principal == null && uiUxStageGate.enabled()) {
+            principal = resolvePreviewUser();
         }
         if (principal == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "登录已失效，请重新登录");
@@ -81,6 +98,52 @@ public class AuthInterceptor implements HandlerInterceptor {
             return new AuthContext.Principal(AuthContext.Type.USER, session.getUserId(),
                     null, familyId, session.getId());
         }).orElse(null);
+    }
+
+    /** UI/UX 阶段免登录：以默认管理员（种子账号）+ 其第一个家庭的预览会话作为当前身份。 */
+    private AuthContext.Principal resolvePreviewUser() {
+        AppUser admin = userRepository.findFirstByAdminTrue()
+                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PREVIEW_ADMIN_MISSING",
+                        "UI/UX 预览模式缺少默认管理员，请确认数据库迁移已执行"));
+        AuthSession session = previewSession(admin.getId());
+        return new AuthContext.Principal(AuthContext.Type.USER, admin.getId(),
+                null, session.getCurrentFamilyId(), session.getId());
+    }
+
+    private AuthSession previewSession(String adminId) {
+        String cached = previewSessionId;
+        if (cached != null) {
+            Optional<AuthSession> existing = sessionRepository.findById(cached);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
+        synchronized (this) {
+            if (previewSessionId != null) {
+                Optional<AuthSession> existing = sessionRepository.findById(previewSessionId);
+                if (existing.isPresent()) {
+                    return existing.get();
+                }
+            }
+            Instant now = clock.instant();
+            String familyId = familyMemberRepository.findByUserIdOrderByJoinedAtAsc(adminId)
+                    .stream().findFirst().map(FamilyMember::getFamilyId).orElse(null);
+            AuthSession session = AuthSession.builder()
+                    .id(UUID.randomUUID().toString())
+                    .userId(adminId)
+                    .accessTokenHash(TokenCodec.sha256(TokenCodec.newToken()))
+                    .refreshTokenHash(TokenCodec.sha256(TokenCodec.newToken()))
+                    .accessExpiresAt(now.plus(PREVIEW_SESSION_TTL))
+                    .refreshExpiresAt(now.plus(PREVIEW_SESSION_TTL))
+                    .currentFamilyId(familyId)
+                    .createdAt(now)
+                    .lastSeenAt(now)
+                    .userAgent("uiux-preview")
+                    .build();
+            sessionRepository.save(session);
+            previewSessionId = session.getId();
+            return session;
+        }
     }
 
     private AuthContext.Principal resolveDevice(String token) {
