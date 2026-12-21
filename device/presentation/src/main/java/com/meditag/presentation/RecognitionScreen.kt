@@ -1,14 +1,21 @@
 package com.meditag.presentation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,10 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.presentation.components.ElderlyScreen
@@ -29,55 +38,172 @@ import com.meditag.presentation.components.HealthErrorCard
 import com.meditag.presentation.components.HealthGlyph
 import com.meditag.presentation.components.HealthGlyphIcon
 import com.meditag.presentation.components.HealthLoadingCard
+import com.meditag.presentation.components.HealthOverlayPanel
 import com.meditag.presentation.components.HealthPillButton
+import com.meditag.presentation.components.HealthQaAssistantCard
 import com.meditag.presentation.components.HealthRing
 import com.meditag.presentation.components.HealthTopBar
 import com.meditag.presentation.components.LocalElderlyCompact
 import com.meditag.presentation.components.expiryStatusVisual
 import com.meditag.presentation.theme.ElderlyColors
+import com.meditag.presentation.theme.ElderlySizes
 
 /**
  * 识别页（iPhone 健康「指标详情」结构）：
  * 左卡用状态色圆环 + 大号药名 + 语义条表达「能不能吃」；
- * 右栏放朗读状态与两个 64dp 胶囊按钮。碰一碰后零点击自动语音播报。
- * 紧凑横屏：圆环 92dp、去掉常驻说明（仅朗读中/语音异常才显示提示条），整页不滚动。
+ * 右栏放朗读状态与 64dp 胶囊按钮（看说明书 / 语音问答 / 再听一遍 / 返回主页）。
+ * 碰一碰后零点击自动语音播报，并在后台预取说明书要点。
  */
 @Composable
 fun RecognitionScreen(
     viewModel: RecognitionViewModel,
     currentTagContent: () -> String?,
+    currentTagUid: () -> String?,
     onBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    ElderlyScreen {
-        // 必须在 ElderlyScreen 内容 lambda 内读取：紧凑标记由外层根据可用高度提供
-        val compact = LocalElderlyCompact.current
-        HealthTopBar(title = "识别结果", onBack = onBack)
-
+    val context = LocalContext.current
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) viewModel.startQaListening() else viewModel.onQaMicPermissionDenied()
+    }
+    val onToggleListening: () -> Unit = {
         when {
-            state.loading -> HealthLoadingCard(text = "正在读取药品信息…", compact = compact)
+            state.qa.listening -> viewModel.stopQaListening()
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED -> viewModel.startQaListening()
 
-            state.error != null -> HealthErrorCard(
-                title = "读取失败",
-                message = state.error.orEmpty(),
-                compact = compact,
-                onRetry = { currentTagContent()?.let(viewModel::retry) },
-            )
-
-            state.medicineName != null -> ResultContent(
-                medicineName = state.medicineName.orEmpty(),
-                expiryDate = state.expiryDate,
-                status = state.status,
-                announcing = state.announcing,
-                speechError = state.speechError,
-                compact = compact,
-                onReplay = viewModel::replaySpeech,
-                onBack = onBack,
-            )
-
-            else -> EmptyCard(compact)
+            else -> micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ElderlyScreen {
+            // 必须在 ElderlyScreen 内容 lambda 内读取：紧凑标记由外层根据可用高度提供
+            val compact = LocalElderlyCompact.current
+            HealthTopBar(title = "识别结果", onBack = onBack)
+
+            when {
+                state.loading -> HealthLoadingCard(text = "正在读取药品信息…", compact = compact)
+
+                state.error != null -> HealthErrorCard(
+                    title = "读取失败",
+                    message = state.error.orEmpty(),
+                    compact = compact,
+                    onRetry = {
+                        currentTagContent()?.let { raw ->
+                            viewModel.retry(raw, currentTagUid())
+                        }
+                    },
+                )
+
+                state.medicineName != null -> ResultContent(
+                    medicineName = state.medicineName.orEmpty(),
+                    spec = state.spec,
+                    producer = state.producer,
+                    expiryDate = state.expiryDate,
+                    boardLabel = state.boardLabel,
+                    archiveNotice = state.archiveNotice,
+                    mismatchWarning = state.mismatchWarning,
+                    status = state.status,
+                    announcing = state.announcing,
+                    speechError = state.speechError,
+                    compact = compact,
+                    onReplay = viewModel::replaySpeech,
+                    onOpenInstruction = viewModel::openInstruction,
+                    onOpenQa = viewModel::openQa,
+                    onBack = onBack,
+                )
+
+                else -> EmptyCard(compact)
+            }
+        }
+
+        if (state.showInstruction) {
+            InstructionOverlay(state = state, viewModel = viewModel)
+        }
+        if (state.showQa) {
+            HealthOverlayPanel(
+                title = "药品问答",
+                onClose = viewModel::closeQa,
+                footer = {
+                    HealthPillButton(
+                        text = "关闭",
+                        onClick = viewModel::closeQa,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                },
+            ) {
+                HealthQaAssistantCard(
+                    qa = state.qa,
+                    onToggleListening = onToggleListening,
+                    onAskQuestion = viewModel::askQaQuestion,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstructionOverlay(
+    state: RecognitionViewModel.UiState,
+    viewModel: RecognitionViewModel,
+) {
+    val instruction = state.instruction
+    if (instruction != null) {
+        DrugInstructionPanel(
+            instruction = instruction,
+            onClose = viewModel::closeInstruction,
+            loading = state.instructionLoading,
+            onRetry = viewModel::retryInstruction,
+        )
+        return
+    }
+    HealthOverlayPanel(
+        title = "药品说明书",
+        onClose = viewModel::closeInstruction,
+        footer = {
+            HealthPillButton(
+                text = if (state.instructionLoading) "正在查询…" else "重新查询",
+                onClick = viewModel::retryInstruction,
+                enabled = !state.instructionLoading,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            HealthPillButton(
+                text = "返回",
+                onClick = viewModel::closeInstruction,
+                modifier = Modifier.weight(1f),
+            )
+        },
+    ) {
+        HealthBanner(
+            text = when {
+                state.instructionLoading -> "正在查询说明书…"
+                else -> state.instructionError ?: "说明书没查到，可点重新查询"
+            },
+            containerColor = if (state.instructionLoading) {
+                ElderlyColors.PrimarySoft
+            } else {
+                ElderlyColors.ExpiringSoft
+            },
+            contentColor = if (state.instructionLoading) {
+                ElderlyColors.OnPrimarySoft
+            } else {
+                ElderlyColors.OnExpiringSoft
+            },
+            icon = if (state.instructionLoading) null else Icons.Filled.Warning,
+        )
+        Text(
+            text = "说明书要点由 AI 依据药名/包装码整理，非官方说明书；请以药盒内说明书和医嘱为准。",
+            fontSize = ElderlySizes.BodyText,
+            lineHeight = 32.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -121,81 +247,126 @@ private fun EmptyCard(compact: Boolean) {
 @Composable
 private fun ResultContent(
     medicineName: String,
+    spec: String?,
+    producer: String?,
     expiryDate: String?,
+    boardLabel: String?,
+    archiveNotice: String?,
+    mismatchWarning: String?,
     status: ExpiryStatus,
     announcing: Boolean,
     speechError: String?,
     compact: Boolean,
     onReplay: () -> Unit,
+    onOpenInstruction: () -> Unit,
+    onOpenQa: () -> Unit,
     onBack: () -> Unit,
 ) {
     val visual = expiryStatusVisual(status)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        HealthCard(
-            modifier = Modifier.weight(1.08f),
-            contentPadding = if (compact) PaddingValues(16.dp) else PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 18.dp),
+            HealthCard(
+                modifier = Modifier.weight(1.08f),
+                contentPadding = if (compact) PaddingValues(16.dp) else PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
             ) {
-                HealthRing(
-                    color = visual.solid,
-                    ringSize = if (compact) 92.dp else 112.dp,
-                    strokeWidth = if (compact) 12.dp else 14.dp,
-                    trackColor = visual.soft,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 18.dp),
                 ) {
-                    Icon(
-                        imageVector = visual.icon,
-                        contentDescription = null,
-                        tint = visual.solid,
-                        modifier = Modifier.size(if (compact) 38.dp else 44.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
-                ) {
-                    Text(
-                        text = medicineName,
-                        fontSize = if (compact) 34.sp else 40.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = if (compact) 40.sp else 46.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    HealthRing(
+                        color = visual.solid,
+                        ringSize = if (compact) 92.dp else 112.dp,
+                        strokeWidth = if (compact) 12.dp else 14.dp,
+                        trackColor = visual.soft,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DateRange,
+                            imageVector = visual.icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text(
-                            text = "有效期至 ${expiryDate ?: "不清楚"}",
-                            fontSize = 24.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = visual.solid,
+                            modifier = Modifier.size(if (compact) 38.dp else 44.dp),
                         )
                     }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+                    ) {
+                        Text(
+                            text = medicineName,
+                            fontSize = if (compact) 34.sp else 40.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = if (compact) 40.sp else 46.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val details = listOfNotNull(
+                            spec?.takeIf { it.isNotBlank() },
+                            producer?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        if (details.isNotEmpty()) {
+                            Text(
+                                text = details,
+                                fontSize = 24.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DateRange,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                text = "有效期至 ${expiryDate ?: "不清楚"}",
+                                fontSize = 24.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        boardLabel?.let {
+                            Text(
+                                text = "药板 第 $it 板",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                HealthBanner(
+                    text = visual.longLabel,
+                    containerColor = visual.soft,
+                    contentColor = visual.onSoft,
+                    icon = visual.icon,
+                )
+                archiveNotice?.let {
+                    HealthBanner(
+                        text = it,
+                        containerColor = ElderlyColors.PrimarySoft,
+                        contentColor = ElderlyColors.OnPrimarySoft,
+                        icon = Icons.Filled.Info,
+                    )
+                }
+                mismatchWarning?.let {
+                    HealthBanner(
+                        text = it,
+                        containerColor = ElderlyColors.ExpiringSoft,
+                        contentColor = ElderlyColors.OnExpiringSoft,
+                        icon = Icons.Filled.Warning,
+                    )
                 }
             }
-            HealthBanner(
-                text = visual.longLabel,
-                containerColor = visual.soft,
-                contentColor = visual.onSoft,
-                icon = visual.icon,
-            )
-        }
 
         Column(
             modifier = Modifier.weight(0.92f),
@@ -224,19 +395,43 @@ private fun ResultContent(
                     glyph = HealthGlyph.Speaker,
                 )
             }
-            HealthPillButton(
-                text = "再听一遍",
-                onClick = onReplay,
-                glyph = HealthGlyph.Speaker,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            HealthPillButton(
-                text = "返回主页",
-                onClick = onBack,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HealthPillButton(
+                    text = "看说明书",
+                    onClick = onOpenInstruction,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                HealthPillButton(
+                    text = "语音问答",
+                    onClick = onOpenQa,
+                    glyph = HealthGlyph.Mic,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HealthPillButton(
+                    text = "再听一遍",
+                    onClick = onReplay,
+                    glyph = HealthGlyph.Speaker,
+                    modifier = Modifier.weight(1f),
+                )
+                HealthPillButton(
+                    text = "返回主页",
+                    onClick = onBack,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         }
     }
 }

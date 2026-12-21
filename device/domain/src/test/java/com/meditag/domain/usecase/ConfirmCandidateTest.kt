@@ -15,43 +15,42 @@ class ConfirmCandidateTest {
         nameConfidence = 0.9f,
         expiryDate = "2027-03",
         expiryDateConfidence = 0.6f,
-        nfcUid = "04A1B2",
+        traceCode = "81234567890123456789",
     )
 
     @Test
-    fun `人工确认后生成药品且来源标记为ai_candidate`() {
-        val medicine = useCase(candidate, confirmedName = "阿莫西林胶囊")
+    fun `人工确认后生成一盒输入且来源标记为ai_candidate`() {
+        val input = useCase(candidate, confirmedName = "阿莫西林胶囊")
 
-        assertEquals("阿莫西林胶囊", medicine.name)
-        assertTrue(medicine.id.isNotBlank())
-        assertEquals("ai_candidate", medicine.source)
-        assertEquals("04A1B2", medicine.nfcUid)
+        assertEquals("阿莫西林胶囊", input.name)
+        assertEquals("ai_candidate", input.source)
+        assertEquals("81234567890123456789", input.traceCode)
     }
 
     @Test
     fun `空候选视为纯手工录入标记manual`() {
-        val medicine = useCase(MedicineCandidate(), confirmedName = "手工输入药名")
+        val input = useCase(MedicineCandidate(), confirmedName = "手工输入药名")
 
-        assertEquals("manual", medicine.source)
+        assertEquals("manual", input.source)
     }
 
     @Test
     fun `显式指定来源时覆盖推断值`() {
-        val medicine = useCase(candidate, confirmedName = "阿莫西林胶囊", source = "manual")
+        val input = useCase(candidate, confirmedName = "阿莫西林胶囊", source = "manual")
 
-        assertEquals("manual", medicine.source)
+        assertEquals("manual", input.source)
     }
 
     @Test
     fun `用户可改写AI候选的药名与日期`() {
-        val medicine = useCase(
+        val input = useCase(
             candidate,
             confirmedName = "  头孢克肟  ",
             confirmedExpiryDate = "2028-01",
         )
 
-        assertEquals("头孢克肟", medicine.name)
-        assertEquals("2028-01", medicine.expiryDate)
+        assertEquals("头孢克肟", input.name)
+        assertEquals("2028-01", input.expiryDate)
     }
 
     @Test
@@ -66,8 +65,8 @@ class ConfirmCandidateTest {
 
     @Test
     fun `过期日期留空时保存为null由识别端标UNKNOWN`() {
-        val medicine = useCase(candidate, confirmedName = "药名", confirmedExpiryDate = "  ")
+        val input = useCase(candidate, confirmedName = "药名", confirmedExpiryDate = "  ")
 
-        assertNull(medicine.expiryDate)
+        assertNull(input.expiryDate)
     }
 }

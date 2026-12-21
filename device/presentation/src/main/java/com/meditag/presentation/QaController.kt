@@ -11,13 +11,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** 问答消息：fromUser=true 为用户提问，false 为助手回答。 */
+typealias QaMessage = EntryViewModel.QaMessage
+
+internal const val QA_FAILED_MESSAGE = "问答失败，请重试"
+
 /**
- * 识别结果页语音问答控制器（独立协作对象）：
+ * 药品问答独立状态（与宿主页面无关）：录入结果页与碰一碰识别页共用同一套问答 UI 与状态机。
+ * [enabled] 为 false 时忽略收音/提问（页面未展示或未加载药品）。
+ */
+data class QaUiState(
+    val enabled: Boolean = false,
+    val messages: List<QaMessage> = emptyList(),
+    val listening: Boolean = false,
+    val partial: String = "",
+    val thinking: Boolean = false,
+    val speaking: Boolean = false,
+    val error: String? = null,
+)
+
+/**
+ * 药品语音问答控制器（独立协作对象）：
  * 流式 ASR 收音 → 大模型流式回答 → 分句流式 TTS 播报 + 失败回退，全部内聚在此；
- * 通过 [readState]/[writeState] 读写宿主 UiState，不依赖 ViewModel 生命周期细节。
+ * 通过 [readQa]/[writeQa]/[buildContext] 与宿主解耦，录入结果页与碰一碰识别页共用。
  */
 internal class QaController(
     private val scope: CoroutineScope,
@@ -25,20 +43,21 @@ internal class QaController(
     private val streamingTts: StreamingSpeechSynthesizer,
     private val voiceGuide: VoiceGuide,
     private val askMedicineQuestion: AskMedicineQuestion,
-    private val readState: () -> EntryViewModel.UiState,
-    private val writeState: (EntryViewModel.UiState) -> Unit,
+    private val readQa: () -> QaUiState,
+    private val writeQa: (QaUiState) -> Unit,
+    private val buildContext: () -> MedicineQaContext,
 ) {
     private var qaJob: Job? = null
     private var qaListenAttempt = 0
 
     /** 开始流式收音（麦克风权限由页面先申请）。 */
     fun startListening() {
-        val state = readState()
-        if (!state.showRecognitionResult || state.qaListening || state.qaThinking) return
+        val state = readQa()
+        if (!state.enabled || state.listening || state.thinking) return
         voiceGuide.stop()
         streamingTts.cancel()
         val attempt = ++qaListenAttempt
-        update { copy(qaListening = true, qaPartial = "", qaSpeaking = false, qaError = null) }
+        update { copy(listening = true, partial = "", speaking = false, error = null) }
         speechInput.start(
             onPartial = { text -> onSpeechPartial(attempt, text) },
             onResult = { text -> onSpeechResult(attempt, text) },
@@ -48,24 +67,24 @@ internal class QaController(
 
     /** 再次点击取消收音（不触发提问）。 */
     fun stopListening() {
-        if (!readState().qaListening) return
+        if (!readQa().listening) return
         qaListenAttempt += 1
         speechInput.stop()
-        update { copy(qaListening = false, qaPartial = "") }
+        update { copy(listening = false, partial = "") }
     }
 
     /** 麦克风权限被拒：给出可读提示并语音播报，不启动识别。 */
     fun onMicPermissionDenied() {
         val message = "需要麦克风权限才能语音提问，请在系统设置中允许"
-        update { copy(qaListening = false, qaPartial = "", qaError = message) }
+        update { copy(listening = false, partial = "", error = message) }
         voiceGuide.speak(message)
     }
 
     /** 直接提问（ASR 最终转写或快捷问题按钮）。 */
     fun askQuestion(rawQuestion: String) {
         val question = rawQuestion.trim()
-        val state = readState()
-        if (question.isEmpty() || !state.showRecognitionResult || state.qaThinking) return
+        val state = readQa()
+        if (question.isEmpty() || !state.enabled || state.thinking) return
         ask(question)
     }
 
@@ -79,19 +98,19 @@ internal class QaController(
     }
 
     private fun onSpeechPartial(attempt: Int, text: String) {
-        val state = readState()
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaPartial = text) }
+        val state = readQa()
+        if (attempt != qaListenAttempt || !state.enabled || !state.listening) return
+        update { copy(partial = text) }
     }
 
     private fun onSpeechResult(attempt: Int, text: String) {
-        val state = readState()
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaListening = false, qaPartial = "") }
+        val state = readQa()
+        if (attempt != qaListenAttempt || !state.enabled || !state.listening) return
+        update { copy(listening = false, partial = "") }
         val question = text.trim()
         if (question.isEmpty()) {
             val message = "没听清，请再说一遍"
-            update { copy(qaError = message) }
+            update { copy(error = message) }
             voiceGuide.speak(message)
             return
         }
@@ -99,42 +118,42 @@ internal class QaController(
     }
 
     private fun onSpeechError(attempt: Int, message: String) {
-        val state = readState()
-        if (attempt != qaListenAttempt || !state.showRecognitionResult || !state.qaListening) return
-        update { copy(qaListening = false, qaPartial = "", qaError = message) }
+        val state = readQa()
+        if (attempt != qaListenAttempt || !state.enabled || !state.listening) return
+        update { copy(listening = false, partial = "", error = message) }
         voiceGuide.speak(message)
     }
 
     /** 记录问题 → 流式回答 → 分句流式播报；TTS 失败时在回答结束后回退系统语音整段播报。 */
     private fun ask(question: String) {
-        val state = readState()
-        if (state.qaThinking) return
+        val state = readQa()
+        if (state.thinking) return
         qaListenAttempt += 1
         speechInput.stop()
         voiceGuide.stop()
         qaJob?.cancel()
         streamingTts.cancel()
-        val history = qaHistory(state.qaMessages)
-        val context = qaContext(state)
+        val history = qaHistory(state.messages)
+        val context = buildContext()
         val splitter = QaSentenceSplitter()
         update {
             copy(
-                qaMessages = qaMessages + EntryViewModel.QaMessage(fromUser = true, text = question),
-                qaListening = false,
-                qaPartial = "",
-                qaThinking = true,
-                qaSpeaking = true,
-                qaError = null,
+                messages = messages + QaMessage(fromUser = true, text = question),
+                listening = false,
+                partial = "",
+                thinking = true,
+                speaking = true,
+                error = null,
             )
         }
         val answerBuffer = StringBuilder()
         val ttsFailed = AtomicBoolean(false)
         val streamEnded = AtomicBoolean(false)
         streamingTts.start(
-            onDone = { update { copy(qaSpeaking = false) } },
+            onDone = { update { copy(speaking = false) } },
             onError = {
                 ttsFailed.set(true)
-                update { copy(qaSpeaking = false) }
+                update { copy(speaking = false) }
                 // 流式 TTS 在回答结束后才失败：这里补播完整回答；流式中失败则在结束时统一回退
                 val answer = answerBuffer.toString().trim()
                 if (streamEnded.get() && answer.isNotEmpty()) voiceGuide.speak(answer)
@@ -145,26 +164,26 @@ internal class QaController(
                 val answer = askMedicineQuestion(question, context, history) { delta ->
                     if (delta.isNotEmpty()) {
                         answerBuffer.append(delta)
-                        val current = readState()
-                        val streamed = EntryViewModel.QaMessage(fromUser = false, text = answerBuffer.toString())
-                        val messages = if (current.qaMessages.lastOrNull()?.fromUser == false) {
-                            current.qaMessages.dropLast(1) + streamed
+                        val current = readQa()
+                        val streamed = QaMessage(fromUser = false, text = answerBuffer.toString())
+                        val messages = if (current.messages.lastOrNull()?.fromUser == false) {
+                            current.messages.dropLast(1) + streamed
                         } else {
-                            current.qaMessages + streamed
+                            current.messages + streamed
                         }
-                        writeState(current.copy(qaMessages = messages))
+                        writeQa(current.copy(messages = messages))
                         splitter.append(delta).forEach { sentence -> streamingTts.append(sentence) }
                     }
                 }
                 val finalText = answer.trim()
                 update {
                     val messages = when {
-                        finalText.isEmpty() -> qaMessages
-                        qaMessages.lastOrNull()?.fromUser == false ->
-                            qaMessages.dropLast(1) + EntryViewModel.QaMessage(fromUser = false, text = finalText)
-                        else -> qaMessages + EntryViewModel.QaMessage(fromUser = false, text = finalText)
+                        finalText.isEmpty() -> messages
+                        messages.lastOrNull()?.fromUser == false ->
+                            messages.dropLast(1) + QaMessage(fromUser = false, text = finalText)
+                        else -> messages + QaMessage(fromUser = false, text = finalText)
                     }
-                    copy(qaThinking = false, qaMessages = messages)
+                    copy(thinking = false, messages = messages)
                 }
                 streamEnded.set(true)
                 if (ttsFailed.get()) {
@@ -177,19 +196,19 @@ internal class QaController(
                 throw e
             } catch (e: AiRecognitionException) {
                 streamingTts.cancel()
-                val message = e.message ?: EntryViewModel.QA_FAILED
-                update { copy(qaThinking = false, qaSpeaking = false, qaError = message) }
+                val message = e.message ?: QA_FAILED_MESSAGE
+                update { copy(thinking = false, speaking = false, error = message) }
                 voiceGuide.speak(message)
             } catch (e: Exception) {
                 streamingTts.cancel()
-                update { copy(qaThinking = false, qaSpeaking = false, qaError = EntryViewModel.QA_FAILED) }
-                voiceGuide.speak(EntryViewModel.QA_FAILED)
+                update { copy(thinking = false, speaking = false, error = QA_FAILED_MESSAGE) }
+                voiceGuide.speak(QA_FAILED_MESSAGE)
             }
         }
     }
 
     /** 把连续的用户提问 + 助手回答配对成历史轮次（未回答的问题不带入下一轮）。 */
-    private fun qaHistory(messages: List<EntryViewModel.QaMessage>): List<MedicineQaExchange> {
+    private fun qaHistory(messages: List<QaMessage>): List<MedicineQaExchange> {
         val exchanges = mutableListOf<MedicineQaExchange>()
         var pendingQuestion: String? = null
         messages.forEach { message ->
@@ -206,17 +225,7 @@ internal class QaController(
         return exchanges
     }
 
-    private fun qaContext(state: EntryViewModel.UiState): MedicineQaContext = MedicineQaContext(
-        name = state.name.trim().ifEmpty { state.instruction?.name.orEmpty() },
-        productionDate = state.productionDate.trim().ifEmpty { null },
-        expiryDate = state.expiryDate.trim().ifEmpty { null },
-        traceCode = state.aiCandidate?.traceCode ?: state.scannedCode,
-        instruction = state.instruction,
-        fromVideo = RecognitionResultText.isVideoFrames(state.recognitionPhotos),
-        today = LocalDate.now(),
-    )
-
-    private fun update(block: EntryViewModel.UiState.() -> EntryViewModel.UiState) {
-        writeState(readState().block())
+    private fun update(block: QaUiState.() -> QaUiState) {
+        writeQa(readQa().block())
     }
 }

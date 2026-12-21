@@ -1,8 +1,12 @@
 package com.meditag.domain.usecase
 
-import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.Board
+import com.meditag.domain.model.MedicineLibrary
 import com.meditag.domain.model.MedicinePhoto
-import com.meditag.domain.model.RegisteredMedicine
+import com.meditag.domain.model.Pack
+import com.meditag.domain.model.PackInput
+import com.meditag.domain.model.RegisteredPack
+import com.meditag.domain.model.TaggedMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
 import kotlinx.coroutines.runBlocking
@@ -14,38 +18,48 @@ import org.junit.Test
 class BindTagTest {
 
     private class FakeRepo(private val failWith: Exception? = null) : MedicineRepository {
-        var bound: Pair<String, String>? = null
+        var bound: Triple<String, String, String>? = null
 
-        override suspend fun resolveByTagUid(uid: String): Medicine? = null
+        override suspend fun loadLibrary(): MedicineLibrary = MedicineLibrary()
 
-        override suspend fun register(
-            medicine: Medicine,
-            photos: List<MedicinePhoto>,
-        ): RegisteredMedicine = RegisteredMedicine(medicine, "pack-1")
+        override suspend fun registerPack(input: PackInput, photos: List<MedicinePhoto>): RegisteredPack =
+            error("不应触发")
 
-        override suspend fun bindTag(uid: String, packId: String) {
+        override suspend fun bindBoardTag(packId: String, boardId: String, uid: String): Pack {
             if (failWith != null) throw failWith
-            bound = uid to packId
+            bound = Triple(packId, boardId, uid)
+            return Pack(
+                id = packId,
+                drugId = "drug-1",
+                boards = listOf(Board(id = boardId, index = 1, nfcUid = uid)),
+            )
         }
 
-        override suspend fun listMedicines(): List<Medicine> = emptyList()
+        override suspend fun resolveByTagUid(uid: String): TaggedMedicine? = null
     }
 
     @Test
-    fun `写入成功后把UID绑定到实物板`() = runBlocking {
+    fun `写入成功后把UID绑定到指定药板`() = runBlocking {
         val repo = FakeRepo()
 
-        BindTag(repo)("04A1B2C3", "pack-1")
+        val pack = BindTag(repo)(" 04A1B2C3 ", "pack-1", "board-1")
 
-        assertEquals("04A1B2C3" to "pack-1", repo.bound)
+        assertEquals(Triple("pack-1", "board-1", "04A1B2C3"), repo.bound)
+        assertEquals("04A1B2C3", pack.boards.single().nfcUid)
     }
 
     @Test
-    fun `UID为空时直接报错不再请求云端`() = runBlocking {
+    fun `UID或药板信息为空时直接报错不再请求仓储`() = runBlocking {
         val repo = FakeRepo()
 
         try {
-            BindTag(repo)("  ", "pack-1")
+            BindTag(repo)("  ", "pack-1", "board-1")
+            fail("应抛出异常")
+        } catch (e: MedicineRepositoryException) {
+            assertEquals("标签或药板信息缺失，请重新写入", e.message)
+        }
+        try {
+            BindTag(repo)("UID", "pack-1", " ")
             fail("应抛出异常")
         } catch (e: MedicineRepositoryException) {
             assertEquals("标签或药板信息缺失，请重新写入", e.message)
@@ -54,14 +68,14 @@ class BindTagTest {
     }
 
     @Test
-    fun `云端失败时透传给上层提示重试`() = runBlocking {
-        val failure = MedicineRepositoryException("网络异常，请重试")
+    fun `本地保存失败时透传给上层提示重试`() = runBlocking {
+        val failure = MedicineRepositoryException("本机保存失败，请重试")
 
         try {
-            BindTag(FakeRepo(failure))("04A1B2C3", "pack-1")
+            BindTag(FakeRepo(failure))("04A1B2C3", "pack-1", "board-1")
             fail("应抛出异常")
         } catch (e: MedicineRepositoryException) {
-            assertEquals("网络异常，请重试", e.message)
+            assertEquals("本机保存失败，请重试", e.message)
         }
     }
 }

@@ -43,7 +43,6 @@ class RecognizeMedicine(
             expiryDateConfidence = candidate.expiryDateConfidence,
             traceCode = traceCode,
             traceCodeConfidence = candidate.traceCodeConfidence,
-            nfcUid = candidate.nfcUid,
             // 字段被丢弃时一并清掉证据帧，避免结果页给「未识别」字段标注来源
             nameFrame = candidate.nameFrame.takeIf { name != null },
             productionDateFrame = candidate.productionDateFrame.takeIf { productionDate != null },

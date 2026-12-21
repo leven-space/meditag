@@ -3,14 +3,19 @@ package com.meditag.presentation
 import com.meditag.domain.capture.FrameSample
 import com.meditag.domain.capture.VideoCapturePlan
 import com.meditag.domain.capture.VideoPhase
+import com.meditag.domain.model.Board
+import com.meditag.domain.model.Drug
 import com.meditag.domain.model.DrugInstruction
-import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicineLibrary
 import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.MedicineQaContext
 import com.meditag.domain.model.MedicineQaExchange
-import com.meditag.domain.model.RegisteredMedicine
+import com.meditag.domain.model.Pack
+import com.meditag.domain.model.PackInput
+import com.meditag.domain.model.RegisteredPack
+import com.meditag.domain.model.TaggedMedicine
 import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DrugInfoRepository
@@ -81,6 +86,8 @@ class EntryViewModelTest {
     @Test
     fun `cancelTagWrite clears awaiting state so returning home cannot miswrite a tag`() {
         val viewModel = createViewModel()
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
         viewModel.startTagWrite()
         check(viewModel.uiState.value.awaitingTagWrite) { "前置条件：应进入等待写标签状态" }
 
@@ -655,21 +662,14 @@ class EntryViewModelTest {
             override suspend fun recognizeByCode(code: String): MedicineCandidate = error("不应触发")
         },
     ): EntryViewModel {
-        val fakeMedicineRepository = object : MedicineRepository {
-            override suspend fun resolveByTagUid(uid: String): Medicine? = null
-            override suspend fun register(
-                medicine: Medicine,
-                photos: List<MedicinePhoto>,
-            ): RegisteredMedicine = error("不应触发")
-            override suspend fun bindTag(uid: String, packId: String) = error("不应触发")
-            override suspend fun listMedicines(): List<Medicine> = error("不应触发")
-        }
+        val fakeMedicineRepository = EmptyMedicineRepository()
         return EntryViewModel(
             registerMedicine = RegisterMedicine(fakeMedicineRepository),
             bindTag = BindTag(fakeMedicineRepository),
             recognizeMedicine = RecognizeMedicine(aiRepository),
             lookupDrugByCode = LookupDrugByCode(EmptyDrugInfoRepository()),
             lookupDrugInstruction = LookupDrugInstruction(EmptyDrugInfoRepository()),
+            medicineRepository = fakeMedicineRepository,
             askMedicineQuestion = AskMedicineQuestion(qa),
             speechInput = speech,
             streamingTts = tts,
@@ -680,6 +680,30 @@ class EntryViewModelTest {
     /** 状态机测试不关心说明书查询：默认「查不到」，不影响候选预填断言。 */
     private class EmptyDrugInfoRepository : DrugInfoRepository {
         override suspend fun lookup(name: String?, code: String?): DrugInstruction? = null
+    }
+
+    private class EmptyMedicineRepository : MedicineRepository {
+        private val drug = Drug(id = "drug-fixed", name = "布洛芬")
+        private var pack = Pack(id = "pack-fixed", drugId = drug.id)
+
+        override suspend fun loadLibrary(): MedicineLibrary = MedicineLibrary(drugs = listOf(drug), packs = listOf(pack))
+
+        override suspend fun registerPack(input: PackInput, photos: List<MedicinePhoto>): RegisteredPack {
+            pack = pack.copy(productionDate = input.productionDate, expiryDate = input.expiryDate, traceCode = input.traceCode)
+            return RegisteredPack(drug, pack)
+        }
+
+        override suspend fun setBoardCount(packId: String, count: Int): Pack {
+            pack = pack.copy(boards = (1..count).map { Board(id = "board-$it", index = it) })
+            return pack
+        }
+
+        override suspend fun bindBoardTag(packId: String, boardId: String, uid: String): Pack {
+            pack = pack.copy(boards = pack.boards.map { if (it.id == boardId) it.copy(nfcUid = uid) else it })
+            return pack
+        }
+
+        override suspend fun resolveByTagUid(uid: String): TaggedMedicine? = null
     }
 
     private class FakeVoiceGuide : VoiceGuide {

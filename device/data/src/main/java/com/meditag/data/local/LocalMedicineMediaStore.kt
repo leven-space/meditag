@@ -10,7 +10,7 @@ import java.util.UUID
 
 /**
  * 药品识别照片的本地存储（纯 JVM，可单测）：
- * 根目录 `<rootDir>/media/medicines/<medicineId>/<face>_<photoId>.jpg`。
+ * 根目录 `<rootDir>/media/medicines/<packId>/<face>_<photoId>.jpg`（按批次/盒分目录）。
  *
  * 只接收确认入库时关联的已处理 JPEG（≤8MB、按面去重、最多 6 张）；写入先落 `.tmp` 再重命名，
  * 失败由调用方回滚目录；对外只暴露相对路径，读取时做目录穿越校验。
@@ -20,16 +20,16 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
     private val mediaRoot: File get() = File(rootDir, MEDIA_DIR)
 
     /**
-     * 把本次入库关联的识别照片写入 `media/medicines/<medicineId>/`，返回元数据列表。
-     * 同一 medicineId 重复入库时覆盖旧目录；任一照片不合法会抛 [IOException] 且不留下文件。
+     * 把本次入库关联的识别照片写入 `media/medicines/<packId>/`，返回元数据列表。
+     * 任一照片不合法会抛 [IOException] 且不留下文件。
      */
     fun savePhotos(
-        medicineId: String,
+        packId: String,
         photos: List<MedicinePhoto>,
         nowEpochMs: Long,
     ): List<MedicinePhotoRef> {
         if (photos.isEmpty()) return emptyList()
-        val safeId = safeSegment(medicineId)
+        val safeId = safeSegment(packId)
         // 普通照片按面去重；视频抽帧带语义标签（如「正面停留」「旋转中（约 90°）」），按标签去重
         val selected = photos.take(MAX_PHOTOS).distinctBy { it.label ?: it.face.name }
         selected.forEach(::validate)
@@ -69,9 +69,9 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
         return refs
     }
 
-    /** 删除某种药品的全部照片目录（入库回滚/未来删除档案时使用）。 */
-    fun deleteMedicineDir(medicineId: String) {
-        val safeId = runCatching { safeSegment(medicineId) }.getOrNull() ?: return
+    /** 删除一盒（Pack）的全部照片目录（入库回滚/删除批次时使用）。 */
+    fun deletePackDir(packId: String) {
+        val safeId = runCatching { safeSegment(packId) }.getOrNull() ?: return
         val dir = File(mediaRoot, safeId)
         if (dir.exists()) dir.deleteRecursively()
     }
@@ -85,10 +85,10 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
         return candidate.takeIf { it.isFile }
     }
 
-    /** 清理 media/medicines 下未被任何档案引用的孤儿目录（崩溃残留/历史垃圾）。 */
-    fun pruneOrphans(validMedicineIds: Set<String>) {
+    /** 清理 media/medicines 下未被任何批次引用的孤儿目录（崩溃残留/历史垃圾）。 */
+    fun pruneOrphans(validPackIds: Set<String>) {
         val dirs = mediaRoot.listFiles { file -> file.isDirectory } ?: return
-        val valid = validMedicineIds.mapNotNull { runCatching { safeSegment(it) }.getOrNull() }.toSet()
+        val valid = validPackIds.mapNotNull { runCatching { safeSegment(it) }.getOrNull() }.toSet()
         dirs.forEach { dir ->
             if (dir.name !in valid) dir.deleteRecursively()
         }
@@ -108,7 +108,7 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
     private fun safeSegment(raw: String): String {
         val value = raw.trim()
         val valid = value.isNotEmpty() && value.all { it.isLetterOrDigit() || it == '-' || it == '_' }
-        if (!valid) throw IOException("药品编号不合法")
+        if (!valid) throw IOException("药盒编号不合法")
         return value
     }
 

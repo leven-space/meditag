@@ -2,13 +2,12 @@ package com.meditag.domain.usecase
 
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicinePhoto
-import com.meditag.domain.model.RegisteredMedicine
+import com.meditag.domain.model.RegisteredPack
 import com.meditag.domain.repository.MedicineRepository
 
 /**
- * 药品入库用例（纯 JVM，可单测）：人工确认候选 → 落库（1 批次 + 1 板 + 关联识别照片）。
- * 返回 packId 供随后写入并绑定 NFC 标签，形成「录入→贴签」闭环。
- * source 默认按候选内容推断（AI 预填 ai_candidate / 纯手工 manual），也可显式覆盖。
+ * 药品入库用例（纯 JVM，可单测）：人工确认候选 → 落库一盒（并入已有药组或新建药组 + 关联识别照片）。
+ * 返回带药组与批次（含药板槽位）的结果，供随后写标签并绑定 NFC 标签，形成「录入→贴签」闭环。
  */
 class RegisterMedicine(
     private val repository: MedicineRepository,
@@ -19,18 +18,16 @@ class RegisterMedicine(
         confirmedName: String,
         confirmedProductionDate: String? = null,
         confirmedExpiryDate: String? = null,
-        familyId: String? = null,
         source: String? = null,
         photos: List<MedicinePhoto> = emptyList(),
-    ): RegisteredMedicine {
-        val medicine = confirmCandidate(
+    ): RegisteredPack {
+        val input = confirmCandidate(
             candidate = candidate,
             confirmedName = confirmedName,
             confirmedProductionDate = confirmedProductionDate ?: candidate.productionDate,
             confirmedExpiryDate = confirmedExpiryDate ?: candidate.expiryDate,
-            familyId = familyId,
             source = source.orEmpty(),
         )
-        return repository.register(medicine, photos)
+        return repository.registerPack(input, photos)
     }
 }

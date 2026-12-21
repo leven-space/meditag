@@ -9,12 +9,14 @@ import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.BuildMedicineAnnouncement
 import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
+import com.meditag.domain.usecase.DeletePack
 import com.meditag.domain.usecase.LookupDrugByCode
 import com.meditag.domain.usecase.LookupDrugInstruction
 import com.meditag.domain.usecase.QueryMedicineInventory
 import com.meditag.domain.usecase.ReadTaggedMedicine
 import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
+import com.meditag.domain.usecase.UpdateMedicine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -85,4 +87,12 @@ object UseCaseModule {
         repository: MedicineRepository,
         calculateExpiry: CalculateExpiryStatus,
     ): QueryMedicineInventory = QueryMedicineInventory(repository, calculateExpiry)
+
+    @Provides
+    @ViewModelScoped
+    fun provideUpdateMedicine(repository: MedicineRepository): UpdateMedicine = UpdateMedicine(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideDeletePack(repository: MedicineRepository): DeletePack = DeletePack(repository)
 }

@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- 结果页语音提问（DashScope 流式语音识别）：运行时申请，拒绝后仍可用快捷问题按钮 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 临期/过期本地提醒：Android 13+ 运行时申请通知权限；开机后重建每日闹钟 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.nfc" android:required="true" />
     <!-- 补光灯可选：无闪光灯机型自动禁用按钮，不影响安装 -->
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -46,5 +49,20 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- 每日临期/过期检查：只在本应用内由 AlarmManager 触发 -->
+        <receiver
+            android:name=".reminder.ExpiryReminderReceiver"
+            android:exported="false" />
+
+        <!-- 开机后重建每日提醒闹钟 -->
+        <receiver
+            android:name=".reminder.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

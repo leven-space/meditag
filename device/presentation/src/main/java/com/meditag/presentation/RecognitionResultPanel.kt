@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,10 +47,10 @@ import com.meditag.domain.model.DrugInstruction
 import com.meditag.presentation.components.HealthBanner
 import com.meditag.presentation.components.HealthCard
 import com.meditag.presentation.components.HealthGlyph
-import com.meditag.presentation.components.HealthIconBadge
 import com.meditag.presentation.components.HealthInstructionSections
 import com.meditag.presentation.components.HealthOverlayPanel
 import com.meditag.presentation.components.HealthPillButton
+import com.meditag.presentation.components.HealthQaAssistantCard
 import com.meditag.presentation.components.instructionSections
 import com.meditag.presentation.theme.ElderlyColors
 import com.meditag.presentation.theme.ElderlySizes
@@ -136,8 +134,16 @@ fun RecognitionResultPanel(
 
         KeyInfoCard(fields = fields, frames = frames)
 
-        QaAssistantCard(
-            state = state,
+        HealthQaAssistantCard(
+            qa = QaUiState(
+                enabled = true,
+                messages = state.qaMessages,
+                listening = state.qaListening,
+                partial = state.qaPartial,
+                thinking = state.qaThinking,
+                speaking = state.qaSpeaking,
+                error = state.qaError,
+            ),
             onToggleListening = onToggleListening,
             onAskQuestion = onAskQuestion,
         )
@@ -289,160 +295,6 @@ private fun KeyInfoCard(
         }
     }
 }
-
-/** 结果页药品问答助手：语音提问（ASR）+ 大模型回答 + 语音播报，配常见问题快捷按钮。 */
-@Composable
-private fun QaAssistantCard(
-    state: EntryViewModel.UiState,
-    onToggleListening: () -> Unit,
-    onAskQuestion: (String) -> Unit,
-) {
-    val busy = state.qaListening || state.qaThinking || state.qaSpeaking
-    HealthCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HealthIconBadge(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
-                glyph = HealthGlyph.Mic,
-                badgeSize = 48.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "药品问答助手",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = when {
-                        state.qaListening -> "正在听您说话，请直接说出问题…"
-                        state.qaThinking -> "正在想，请稍等…"
-                        state.qaSpeaking -> "正在播报回答，可点下面按钮继续问"
-                        else -> "可以问我这个药怎么吃、有什么禁忌、过期了吗"
-                    },
-                    fontSize = ElderlySizes.BodyText,
-                    lineHeight = 30.sp,
-                    fontWeight = if (busy) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.qaThinking) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 4.dp,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-        }
-
-        if (state.qaListening && state.qaPartial.isNotBlank()) {
-            Text(
-                text = "您说：${state.qaPartial}",
-                fontSize = ElderlySizes.BodyText,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ElderlyColors.OnPrimarySoft,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(ElderlySizes.ControlRadius))
-                    .background(ElderlyColors.PrimarySoft)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-
-        if (state.qaMessages.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.qaMessages.forEach { message -> QaBubble(message) }
-            }
-        }
-
-        state.qaError?.let {
-            HealthBanner(
-                text = it,
-                containerColor = ElderlyColors.ExpiredSoft,
-                contentColor = ElderlyColors.OnExpiredSoft,
-                icon = Icons.Filled.Warning,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QUICK_QUESTIONS.forEach { question ->
-                HealthPillButton(
-                    text = question.label,
-                    onClick = { onAskQuestion(question.prompt) },
-                    enabled = !state.qaThinking && !state.qaListening,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        HealthPillButton(
-            text = when {
-                state.qaListening -> "正在听，点一下取消"
-                state.qaThinking -> "正在想，请稍等…"
-                state.qaSpeaking -> "正在播报，点一下继续问"
-                else -> "点一下，说出您的问题"
-            },
-            onClick = onToggleListening,
-            enabled = !state.qaThinking,
-            glyph = HealthGlyph.Mic,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun QaBubble(message: EntryViewModel.QaMessage) {
-    val container = if (message.fromUser) ElderlyColors.PrimarySoft else MaterialTheme.colorScheme.surfaceVariant
-    val contentColor = if (message.fromUser) ElderlyColors.OnPrimarySoft else MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .clip(RoundedCornerShape(ElderlySizes.ControlRadius))
-                .background(container)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = if (message.fromUser) "您问" else "助手回答",
-                fontSize = ElderlySizes.BodyText,
-                fontWeight = FontWeight.Bold,
-                color = contentColor,
-            )
-            Text(
-                text = message.text,
-                fontSize = ElderlySizes.BodyText,
-                lineHeight = 32.sp,
-                color = contentColor,
-            )
-        }
-    }
-}
-
-/** 快捷问题：老人不方便说长句时一点即问（仍走同一大模型 + TTS 链路）。 */
-private data class QuickQuestion(val label: String, val prompt: String)
-
-private val QUICK_QUESTIONS = listOf(
-    QuickQuestion("怎么服用", "这个药怎么服用？"),
-    QuickQuestion("有什么禁忌", "这个药有什么禁忌？"),
-    QuickQuestion("要注意什么", "吃这个药要注意什么？"),
-)
 
 /** 关键帧缩略图：被字段引用为证据的帧加主色描边与「识别依据」角标。 */
 @Composable

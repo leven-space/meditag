@@ -3,6 +3,7 @@ package com.meditag.data.di
 import android.content.Context
 import com.meditag.data.ai.AiSettingsStore
 import com.meditag.data.ai.DashScopeDiagnosticsRepository
+import com.meditag.data.local.LocalInstructionCache
 import com.meditag.data.local.LocalMedicineStore
 import com.meditag.data.repository.DirectAiRecognitionRepository
 import com.meditag.data.repository.DirectDrugInfoRepository
@@ -60,6 +61,12 @@ object StandaloneModule {
     @Singleton
     fun provideLocalMedicineStore(@ApplicationContext context: Context): LocalMedicineStore =
         LocalMedicineStore(File(context.filesDir, "meditag"))
+
+    /** 说明书要点本机缓存：与药品档案同目录，离线可读、减少重复模型请求。 */
+    @Provides
+    @Singleton
+    fun provideLocalInstructionCache(@ApplicationContext context: Context): LocalInstructionCache =
+        LocalInstructionCache(File(context.filesDir, "meditag"))
 
     @Provides
     @Singleton

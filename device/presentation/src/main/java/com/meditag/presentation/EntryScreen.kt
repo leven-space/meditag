@@ -57,12 +57,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.domain.capture.VideoPhase
+import com.meditag.domain.model.Pack
 import com.meditag.domain.scan.BarcodeResult
 import com.meditag.presentation.components.ElderlyScreen
 import com.meditag.presentation.components.HealthBackButton
@@ -193,7 +195,7 @@ fun EntryScreen(
                             .then(columnHeight),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
                     ) {
-                        if (state.savedMedicine == null) {
+                        if (state.savedPack == null) {
                             MedicineFormCard(
                                 state = state,
                                 viewModel = viewModel,
@@ -265,6 +267,7 @@ fun EntryScreen(
 
 /** 识别结果 + 说明书状态单行提示（紧凑横屏与普通布局共用）。 */
 private fun statusHint(state: EntryViewModel.UiState, includeError: Boolean): String? = listOfNotNull(
+    if (includeError) state.duplicateWarning else null,
     if (includeError) state.error ?: state.recognitionHint else state.recognitionHint,
     if (state.instructionLoading) "正在查说明书…" else state.instructionError,
     if (state.instruction != null) "点开说明书" else null,
@@ -705,13 +708,25 @@ private fun MedicineFormCard(
             )
             Spacer(Modifier.height(12.dp))
         }
+        if (!compact && state.duplicateWarning != null) {
+            HealthBanner(
+                text = state.duplicateWarning,
+                containerColor = ElderlyColors.ExpiringSoft,
+                contentColor = ElderlyColors.OnExpiringSoft,
+                icon = Icons.Filled.Warning,
+            )
+        }
         if (compact && feedback != null) {
             Text(
                 text = feedback,
                 fontSize = 24.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (state.error != null) MaterialTheme.colorScheme.error else ElderlyColors.OnValidSoft,
+                color = when {
+                    state.error != null -> MaterialTheme.colorScheme.error
+                    state.duplicateWarning != null -> ElderlyColors.OnExpiringSoft
+                    else -> ElderlyColors.OnValidSoft
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -719,9 +734,14 @@ private fun MedicineFormCard(
                     .clickable(onClick = onOpenInstruction),
             )
         }
+        val forceDuplicate = state.duplicateWarning != null
         HealthPillButton(
-            text = if (state.saving) "正在保存…" else "确认入库",
-            onClick = viewModel::confirmAndSave,
+            text = when {
+                state.saving -> "正在保存…"
+                forceDuplicate -> "仍然新增一条"
+                else -> "确认入库"
+            },
+            onClick = { viewModel.confirmAndSave(forceDuplicate = forceDuplicate) },
             enabled = !state.saving,
             icon = Icons.Filled.Check,
             modifier = Modifier.fillMaxWidth(),
@@ -735,7 +755,12 @@ private fun SavedMedicineCard(
     viewModel: EntryViewModel,
     compact: Boolean,
 ) {
-    val saved = state.savedMedicine ?: return
+    val savedDrug = state.savedDrug ?: return
+    val savedPack = state.savedPack
+    val boards = savedPack?.boards.orEmpty()
+    val boundCount = savedPack?.boundBoardCount ?: 0
+    val nextBoard = boards.firstOrNull { it.nfcUid.isNullOrBlank() }
+    val writingBoard = state.writingBoardId?.let { id -> boards.firstOrNull { it.id == id } }
     HealthCard(
         modifier = Modifier.fillMaxWidth(),
         color = FloatingCardColor,
@@ -760,7 +785,7 @@ private fun SavedMedicineCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = saved.name,
+                    text = savedDrug.name,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -768,6 +793,49 @@ private fun SavedMedicineCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        if (boards.isEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "药板数量",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                SmallActionButton(
+                    text = "－",
+                    onClick = { viewModel.adjustBoardCount(-1) },
+                    enabled = state.boardCount > 1 && !state.preparingTag && !state.awaitingTagWrite,
+                    modifier = Modifier.width(64.dp),
+                )
+                Text(
+                    text = "${state.boardCount} 板",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.width(72.dp),
+                    textAlign = TextAlign.Center,
+                )
+                SmallActionButton(
+                    text = "＋",
+                    onClick = { viewModel.adjustBoardCount(1) },
+                    enabled = state.boardCount < Pack.MAX_BOARDS && !state.preparingTag && !state.awaitingTagWrite,
+                    modifier = Modifier.width(64.dp),
+                )
+            }
+        } else {
+            Text(
+                text = "共 ${boards.size} 板，已贴 $boundCount 板",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
 
         val message = state.tagWriteMessage
@@ -778,7 +846,7 @@ private fun SavedMedicineCard(
                 text = if (compact) {
                     "点下面按钮，把标签靠近手机背面写入"
                 } else {
-                    "下一步：把 NFC 贴纸贴到药盒上，点下面按钮后靠近手机写入"
+                    "下一步：按药板数量依次写标签，写完贴到对应药板上"
                 },
                 fontSize = 24.sp,
                 lineHeight = if (compact) 28.sp else 32.sp,
@@ -786,25 +854,48 @@ private fun SavedMedicineCard(
             )
         }
         when {
-            state.awaitingTagWrite -> HealthBanner(
-                text = "请把标签靠近手机背面…",
+            state.preparingTag -> HealthBanner(
+                text = "正在准备药板…",
                 containerColor = ElderlyColors.PrimarySoft,
                 contentColor = ElderlyColors.OnPrimarySoft,
                 glyph = HealthGlyph.Contactless,
             )
+            state.awaitingTagWrite -> {
+                val label = writingBoard?.let { "第 ${it.index}/${boards.size} 板" } ?: "标签"
+                HealthBanner(
+                    text = "请把${label}标签靠近手机背面…",
+                    containerColor = ElderlyColors.PrimarySoft,
+                    contentColor = ElderlyColors.OnPrimarySoft,
+                    glyph = HealthGlyph.Contactless,
+                )
+                HealthPillButton(
+                    text = "暂停写标签",
+                    onClick = viewModel::pauseTagWrite,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             state.bindingTag -> HealthBanner(
                 text = "正在绑定标签…",
                 containerColor = ElderlyColors.PrimarySoft,
                 contentColor = ElderlyColors.OnPrimarySoft,
                 glyph = HealthGlyph.Contactless,
             )
-            message == null -> HealthPillButton(
-                text = "写入标签",
-                onClick = viewModel::startTagWrite,
-                enabled = state.savedPackId != null,
-                glyph = HealthGlyph.Tag,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            else -> {
+                val buttonText = when {
+                    boards.isEmpty() -> "写入标签"
+                    nextBoard != null -> "继续写第 ${nextBoard.index} 板标签"
+                    else -> "全部 ${boards.size} 板已写好"
+                }
+                HealthPillButton(
+                    text = buttonText,
+                    onClick = viewModel::startTagWrite,
+                    enabled = savedPack != null && nextBoard != null || boards.isEmpty(),
+                    glyph = HealthGlyph.Tag,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         message?.let {
             HealthBanner(

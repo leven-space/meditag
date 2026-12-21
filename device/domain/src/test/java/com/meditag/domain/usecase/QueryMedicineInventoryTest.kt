@@ -1,9 +1,10 @@
 package com.meditag.domain.usecase
 
+import com.meditag.domain.model.Board
+import com.meditag.domain.model.Drug
 import com.meditag.domain.model.ExpiryStatus
-import com.meditag.domain.model.Medicine
-import com.meditag.domain.model.MedicinePhoto
-import com.meditag.domain.model.RegisteredMedicine
+import com.meditag.domain.model.MedicineLibrary
+import com.meditag.domain.model.Pack
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
 import kotlinx.coroutines.runBlocking
@@ -18,22 +19,29 @@ class QueryMedicineInventoryTest {
     private val today = LocalDate.of(2026, 12, 21)
 
     @Test
-    fun `expired and expiring medicines are sorted first with summary counts`() = runBlocking {
-        val repository = FakeRepository(
-            listOf(
-                medicine("valid", "维生素C", "2027-06"),
-                medicine("unknown", "日期不明药", null),
-                medicine("expiring-late", "晚临期药", "2027-02"),
-                medicine("expired", "过期药", "2026-11"),
-                medicine("expiring-soon", "早临期药", "2026-12"),
+    fun `groups packs by drug and sorts by most urgent pack status`() = runBlocking {
+        val library = MedicineLibrary(
+            drugs = listOf(
+                drug("d-valid", "维生素C"),
+                drug("d-unknown", "日期不明药"),
+                drug("d-expiring-late", "晚临期药"),
+                drug("d-expired", "过期药"),
+                drug("d-expiring-soon", "早临期药"),
+            ),
+            packs = listOf(
+                pack("p1", "d-valid", "2027-06"),
+                pack("p2", "d-unknown", null),
+                pack("p3", "d-expiring-late", "2027-02"),
+                pack("p4", "d-expired", "2026-11"),
+                pack("p5", "d-expiring-soon", "2026-12"),
             ),
         )
 
-        val inventory = QueryMedicineInventory(repository)(today)
+        val inventory = QueryMedicineInventory(FakeRepository(library))(today)
 
         assertEquals(
-            listOf("expired", "expiring-soon", "expiring-late", "valid", "unknown"),
-            inventory.items.map { it.medicine.id },
+            listOf("d-expired", "d-expiring-soon", "d-expiring-late", "d-valid", "d-unknown"),
+            inventory.items.map { it.drug.id },
         )
         assertEquals(
             listOf(
@@ -52,20 +60,70 @@ class QueryMedicineInventoryTest {
     }
 
     @Test
-    fun `filter keeps sorted order and returns only requested status`() = runBlocking {
-        val inventory = QueryMedicineInventory(
-            FakeRepository(
-                listOf(
-                    medicine("valid", "维生素C", "2027-06"),
-                    medicine("expiring-late", "晚临期药", "2027-02"),
-                    medicine("expiring-soon", "早临期药", "2026-12"),
+    fun `multi pack group counts as one drug with most urgent pack first`() = runBlocking {
+        val library = MedicineLibrary(
+            drugs = listOf(drug("d1", "布洛芬缓释胶囊")),
+            packs = listOf(
+                pack(
+                    id = "p-valid",
+                    drugId = "d1",
+                    expiryDate = "2028-06",
+                    boards = listOf(Board("b1", 1, "UID1")),
+                    createdAtEpochMs = 100,
+                ),
+                pack(
+                    id = "p-expired",
+                    drugId = "d1",
+                    expiryDate = "2026-11",
+                    boards = listOf(Board("b2", 1, "UID2"), Board("b3", 2, null)),
+                    createdAtEpochMs = 200,
+                ),
+                pack(
+                    id = "p-expiring",
+                    drugId = "d1",
+                    expiryDate = "2026-12",
+                    boards = listOf(Board("b4", 1, null)),
+                    createdAtEpochMs = 300,
                 ),
             ),
-        )(today)
+        )
+
+        val inventory = QueryMedicineInventory(FakeRepository(library))(today)
+        val group = inventory.items.single()
+
+        assertEquals("d1", group.drug.id)
+        assertEquals(3, group.packCount)
+        assertEquals(ExpiryStatus.EXPIRED, group.status)
+        assertEquals("2026-11", group.mostUrgentExpiryDate)
+        assertEquals(listOf("p-expired", "p-expiring", "p-valid"), group.packs.map { it.pack.id })
+        assertEquals(4, group.boardCount)
+        assertEquals(2, group.boundBoardCount)
+        assertEquals(
+            "药组状态按最紧急一盒计数，多盒不重复计种数",
+            InventorySummary(total = 1, expired = 1),
+            inventory.summary,
+        )
+    }
+
+    @Test
+    fun `filter keeps sorted order and returns only requested status`() = runBlocking {
+        val library = MedicineLibrary(
+            drugs = listOf(
+                drug("d-valid", "维生素C"),
+                drug("d-expiring-late", "晚临期药"),
+                drug("d-expiring-soon", "早临期药"),
+            ),
+            packs = listOf(
+                pack("p1", "d-valid", "2027-06"),
+                pack("p2", "d-expiring-late", "2027-02"),
+                pack("p3", "d-expiring-soon", "2026-12"),
+            ),
+        )
+        val inventory = QueryMedicineInventory(FakeRepository(library))(today)
 
         assertEquals(
-            listOf("expiring-soon", "expiring-late"),
-            inventory.filter(ExpiryStatus.EXPIRING).map { it.medicine.id },
+            listOf("d-expiring-soon", "d-expiring-late"),
+            inventory.filter(ExpiryStatus.EXPIRING).map { it.drug.id },
         )
         assertEquals(3, inventory.filter(null).size)
         assertTrue(inventory.filter(ExpiryStatus.EXPIRED).isEmpty())
@@ -73,7 +131,7 @@ class QueryMedicineInventoryTest {
 
     @Test
     fun `empty archive returns zero summary`() = runBlocking {
-        val inventory = QueryMedicineInventory(FakeRepository(emptyList()))(today)
+        val inventory = QueryMedicineInventory(FakeRepository(MedicineLibrary()))(today)
 
         assertTrue(inventory.items.isEmpty())
         assertEquals(InventorySummary(), inventory.summary)
@@ -91,28 +149,34 @@ class QueryMedicineInventoryTest {
         }
     }
 
-    private fun medicine(id: String, name: String, expiryDate: String?) = Medicine(
+    private fun drug(id: String, name: String) = Drug(id = id, name = name)
+
+    private fun pack(
+        id: String,
+        drugId: String,
+        expiryDate: String?,
+        boards: List<Board> = emptyList(),
+        createdAtEpochMs: Long = 0L,
+    ) = Pack(
         id = id,
-        name = name,
+        drugId = drugId,
         expiryDate = expiryDate,
+        boards = boards,
+        createdAtEpochMs = createdAtEpochMs,
     )
 
     private class FakeRepository(
-        private val medicines: List<Medicine> = emptyList(),
+        private val library: MedicineLibrary = MedicineLibrary(),
         private val failWith: Exception? = null,
     ) : MedicineRepository {
-        override suspend fun listMedicines(): List<Medicine> {
+        override suspend fun loadLibrary(): MedicineLibrary {
             failWith?.let { throw it }
-            return medicines
+            return library
         }
 
-        override suspend fun resolveByTagUid(uid: String): Medicine? = error("不应触发")
+        override suspend fun registerPack(input: com.meditag.domain.model.PackInput, photos: List<com.meditag.domain.model.MedicinePhoto>) =
+            error("不应触发")
 
-        override suspend fun register(
-            medicine: Medicine,
-            photos: List<MedicinePhoto>,
-        ): RegisteredMedicine = error("不应触发")
-
-        override suspend fun bindTag(uid: String, packId: String) = error("不应触发")
+        override suspend fun resolveByTagUid(uid: String) = error("不应触发")
     }
 }

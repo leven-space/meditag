@@ -144,29 +144,41 @@ Content-Type: application/json
 
 ## 5. 本地药品档案与识别照片（替代后台入库与 resolve）
 
-> 完整存储方案（目录、schema v2、写入事务、容量策略、服务端预留）见 `docs/设备端_存储方案设计.md`。
+> 完整存储方案（三层模型、目录、新 schema、写入事务、容量策略、服务端预留）见 `docs/设备端_存储方案设计.md`。
 
-- 索引：`filesDir/meditag/medicines.json`（临时文件写入后原子重命名，`Mutex` 串行化读写）。
-- 照片：`filesDir/meditag/media/medicines/<medicineId>/<face>_<photoId>.jpg`，与索引里的 `photos[]` 元数据关联（相对路径、大小、SHA-256、面标识、创建时间）；只存确认入库时关联的最近一次识别照片，AI 请求期间的临时图仍不落盘。
-- 结构：`version=2`（读取兼容 v1，无 `photos` 按空列表处理），`records[]` 字段：`id`（药品 UUID）、`packId`（实物板 UUID）、`name`、`spec`、`producer`、`productionDate`、`expiryDate`、`traceCode`、`nfcUid`、`source`（`ai_candidate`/`manual`）、`createdAtEpochMs`、`photos[]`。
+- **三层模型（一药多板）**：
+  - `Drug` 药组：药名、规格、厂家；同名 + 同规格 + 同厂家归入同一药组；
+  - `Pack` 批次（一盒）：生产日期、有效期、追溯码、来源、创建时间、入库照片、内嵌 `boards[]`；
+  - `Board` 药板：`id`、`index`（1 起连续）、`nfcUid`（可空）；一板一个 NFC 标签槽位。
+- 索引：`filesDir/meditag/medicines.json`（临时文件写入后原子重命名，`Mutex` 串行化读写），新 schema `version=1`：
+  - `drugs[]`：`id / name / spec / producer`；
+  - `packs[]`：`id / drugId / productionDate / expiryDate / traceCode / source / createdAtEpochMs / photos[] / boards[]`；
+  - 旧格式（`records[]`）读取时按空档案处理，不做迁移（APP 尚未上线）。
+- 照片：`filesDir/meditag/media/medicines/<packId>/<face>_<photoId>.jpg`（按 `pack.id` 分目录），与 `packs[].photos[]` 元数据关联；只存确认入库时关联的最近一次识别照片，AI 请求期间的临时图仍不落盘。
 - 仓储实现 `MedicineRepository`：
-  - `register(medicine, photos)` → 生成 `packId`、写照片与索引并回滚失败、返回带 `photos` 元数据的 `RegisteredMedicine`；
-  - `bindTag(uid, packId)` → 按 `packId` 找到记录写入 `nfcUid`（同一 UID 只保留最后一次绑定），不动照片；
-  - `resolveByTagUid(uid)` → 按 UID 查本地档案，未找到返回 null。
-- 读写失败统一抛 `MedicineRepositoryException("本机保存失败，请检查存储空间后重试")` 等可读文案。
-- 领域规则不变：AI 候选**只预填不落库**，必须点「确认入库」；`ConfirmCandidate` 现在同时保留 `traceCode`。
+  - `loadLibrary()` → 读取全部药组与批次；
+  - `registerPack(input, photos)` → 同药组自动并入为新的一盒，否则新建药组；写照片与索引并回滚失败；
+  - `updatePack(drug, pack)` / `deletePack(packId)` → 修改药组+批次字段 / 删除一盒（清照片目录、清药板标签绑定，药组无盒时一并删除）；
+  - `setBoardCount(packId, count)` → 写标签前按板数生成/裁剪药板槽位（已贴标签的板不可被裁掉）；
+  - `bindBoardTag(packId, boardId, uid)` → 把标签 UID 绑到指定药板；同一 UID 全局只属于一块板，重写替换旧 UID；
+  - `resolveByTagUid(uid)` → 按 UID 定位 药板 → 批次 → 药组，未找到返回 null。
+- 读写失败统一抛 `MedicineRepositoryException("本机保存失败，请检查存储空间后重试")` 等可读文案；校验错误保留可读原因。
+- 领域规则不变：AI 候选**只预填不落库**，必须点「确认入库」；`ConfirmCandidate` 同时保留 `traceCode`。
+- 录入查重：只对「相同追溯码」提示可能重复扫同一盒，确认后才强制再新增一盒；同名同效期允许，直接并入同药组作为新的一盒。
 - 3D 药盒效果图展示已于 2026-12-21 移除（见 `docs/设备端_拍照扫码自动对焦与3D效果图.md` 顶部说明）；识别照片保留用于入库关联存储。
 
 ### 5.1 药箱库存查询（「我的药箱」）
 
 - **入口**：首页三张入口卡之一「我的药箱」，卡片副标题直接显示摘要——有过期/临期时优先提示「过期 X · 快到期 Y」，无风险时显示「共 N 种，都在有效期」；返回首页或进入药箱时重新读取本地档案，录入/绑定标签后摘要即时更新。
-- **领域用例** `QueryMedicineInventory`：`repository.listMedicines()` → 统一用 `CalculateExpiryStatus` 判定 `EXPIRED/EXPIRING/VALID/UNKNOWN`（解析失败 `UNKNOWN`，绝不放行）→ 按紧急程度排序：已过期 → 快到期（按有效期升序）→ 放心用 → 日期不明 → 汇总 `InventorySummary(total/expired/expiring/valid/unknown)`。
-- **仓储**：`MedicineRepository` 新增 `listMedicines()`；`LocalMedicineRepository` 读 `LocalMedicineStore.list()`（失败包装为 `MedicineRepositoryException("药箱读取失败，请重试")`）；云端 `MedicineRepositoryImpl` 保留明确报错，不静默返回空列表。
+- **领域用例** `QueryMedicineInventory`：`repository.loadLibrary()` → 每盒统一用 `CalculateExpiryStatus` 判定 `EXPIRED/EXPIRING/VALID/UNKNOWN`（解析失败 `UNKNOWN`，绝不放行）→ 按药组聚合，组内按「已过期 → 快到期（有效期升序）→ 放心用 → 日期不明」排序 → 药组状态取组内最紧急一盒的状态，组间同样按紧急程度排序 → 汇总 `InventorySummary(total/expired/expiring/valid/unknown)`，**按药组计数**。
+- **列表卡片**：按药组展示，显示药名、规格/厂家、「×N 盒」与「最紧急效期」+ 状态徽章。
+- **详情**：列出该药组下每个批次（盒）的日期/追溯码/状态与「已贴 X/Y 板」；每块药板可单独「补写标签 / 重写标签」；删除某盒会清除该盒药板绑定与照片，药组无盒时一并消失。写标签前未生成药板时可填写板数（默认 1 板）生成槽位。
+- **仓储**：`LocalMedicineRepository` 读 `LocalMedicineStore.loadLibrary()`（失败包装为 `MedicineRepositoryException("药箱读取失败，请重试")`）。
 - **页面** `InventoryScreen` + `InventoryViewModel`：
   - 顶部过期红色告警条 / 临期橙色告警条；
-  - 状态筛选胶囊（全部 / 已过期 / 快到期 / 放心用 / 日期不明）均带数量，64dp 高满足适老化触控；
-  - 药品卡显示状态色徽章、药名、规格/厂家、有效期至与状态标签；空态引导「去录入药品」，读取失败提供「重新读取」。
-- **单测**：`QueryMedicineInventoryTest`（分类/排序/汇总/筛选/空档案/异常透传）、`LocalMedicineRepositoryTest`（读取与损坏索引包装）、`InventoryViewModelTest`（加载、筛选不重读盘、失败恢复）。
+  - 状态筛选胶囊（全部 / 已过期 / 快到期 / 放心用 / 日期不明）均带药组数量，64dp 高满足适老化触控；
+  - 搜索支持药名、规格、厂家或任一盒追溯码；空态引导「去录入药品」，读取失败提供「重新读取」。
+- **单测**：`QueryMedicineInventoryTest`（药组聚合/组内排序/最紧急效期/汇总/筛选/空档案/异常透传）、`LocalMedicineRepositoryTest`（读取与损坏索引包装）、`InventoryViewModelTest`（分组加载、筛选不重读盘、详情多板操作、删批次、失败恢复）。
 
 ---
 
@@ -174,36 +186,41 @@ Content-Type: application/json
 
 ### 6.1 标签载荷（自包含，`NfcMedicinePayload`）
 
-NDEF 文本记录，UTF-8 紧凑 JSON：
+NDEF 文本记录，UTF-8 紧凑 JSON（**只保留最新协议，不再兼容旧版解码或纯 UID 标签**）：
 
 ```json
-{"v":1,"n":"阿托伐他汀钙片","p":"2025-03","e":"2027-03","t":"6901234567890"}
+{"v":1,"n":"阿托伐他汀钙片","s":"20mg","m":"辉瑞制药","p":"2025-03","e":"2027-03","t":"6901234567890","b":"1/3"}
 ```
 
 | 键 | 含义 | 约束 |
 |----|------|------|
-| `v` | 版本号 | 恒为 1；不为 1 视为非本格式 |
-| `n` | 药品名称 | 必填，≤60 字符 |
+| `v` | 版本号 | 恒为 1；不为 1 视为非 MediTag 标签 |
+| `n` | 药品名称 | 必填，≤120 字符 |
+| `s` | 规格 | 可选，≤80 字符 |
+| `m` | 生产厂家 | 可选，≤80 字符（容量不足时优先省略） |
 | `p` | 生产日期 | 可选，`YYYY-MM`/`YYYY-MM-DD` |
 | `e` | 有效期至 | 可选，`YYYY-MM`/`YYYY-MM-DD` |
 | `t` | 追溯码/条码 | 可选，≤64 字符 |
+| `b` | 药板号 | 可选，`当前板/总板数`，如 `1/3`（容量不足时优先省略） |
 
-容量：典型中文药名载荷约 100–160 字节。NTAG213（NDEF 约 137 字节）小药名可写，偏长会超限；推荐 NTAG215（约 492 字节）/ NTAG216。写入前用实际 NDEF 消息字节数对比 `Ndef.maxSize`，超限明确提示「标签容量不够，请换大容量标签（NTAG215/216）」。
+- **每板写完整信息**：同一盒每块药板的标签都写完整药品信息 + 板号；药盒丢失或换机/清档案后，碰任意一板仍能准确展示与播报。
+- **解码**：只认 `v=1` 且字段合法的载荷；空标签、其它 NDEF 文本、旧版载荷、解析失败统一提示「这不是 MediTag 药品标签」，不做 UID 反查兜底。
+- **容量降级**：写入前按实际 NDEF 消息字节数对比 `Ndef.maxSize`，超限时按顺序降级：完整载荷 → 省略 `m` → 省略 `m` 和 `b`；`n/s/p/e/t` 始终保留；仍放不下提示「标签容量不够，请换大容量标签（NTAG215/216）」。推荐 NTAG215（约 492 字节）/ NTAG216。
 
-### 6.2 写入（录入页「写入标签」）
+### 6.2 写入（录入页与药箱详情）
 
-1. `EntryViewModel.buildTagPayload()` 从已保存的药品生成载荷文本（未入库返回 null）；
-2. 用户点「写入标签」→ `awaitingTagWrite=true` → 下一次 NFC 前台调度触发 `MainActivity.writeTagAndBind`；
-3. `NfcTagWriter.writeText(tag, payload)`：不支持 NDEF / 只读 / 容量不足 / 写入异常 / 回读不一致 → 返回 `NfcWriteOutcome.Failed(原因)`；成功才返回 `Ok`（写完立即回读，内容必须逐字节一致）；
-4. 写入成功 → `EntryViewModel.onTagWritten(uid, true)` → `BindTag` 把 UID 写入本地档案（`nfcUid`）→ 提示「标签写入成功，可以贴到药盒上了」；
-5. 写入失败 → 大字显示具体原因（容量/只读/回读失败/缺药品信息）。
+1. 确认入库后进入「已保存」卡：填写药板数量（默认 1 板，上限 20 板），点「写入标签」→ `EntryViewModel.startTagWrite()` 先按板数生成药板槽位，再进入等待写标签状态；
+2. 下一次 NFC 前台调度触发 `MainActivity.writeTagAndBind`：`EntryViewModel.buildTagPayload()` 生成含 `boardLabel`（如 `1/3`）的 `NfcMedicinePayload` → `NfcTagWriter.writePayload(tag, payload)` 按容量选择版本写入并立即回读校验；不支持 NDEF / 只读 / 容量不足 / 写入异常 / 回读不一致 → `NfcWriteOutcome.Failed(原因)`；
+3. 写入成功 → `EntryViewModel.onTagWritten(uid, true)` → `BindTag(uid, packId, boardId)` 绑定该板 → 自动推进到下一块未贴板并继续等待碰下一张标签（提示「第 1 板写入成功…再把第 2 板标签靠近手机」）；全部写完提示「全部 N 板标签写入成功」；中途可点「暂停写标签」，未写药板可在药箱详情里补写；
+4. 写入失败 → 大字显示具体原因（容量/只读/回读失败/缺药品信息）；
+5. 药箱详情支持对单块药板「补写标签 / 重写标签」，重写时替换该板旧 UID，同一 UID 全局只属于一块板。
 
 ### 6.3 读取与播报（碰一碰）
 
-1. 非写标签状态下碰标签：`MainActivity.readTagAndRecognize` 读取 NDEF 首条文本（原文，可能为载荷或历史 UID）；
-2. `RecognitionViewModel.loadByTagContent(raw)` → `ReadTaggedMedicine`：
-   - 若是 `NfcMedicinePayload` 载荷 → 直接由载荷字段构造 `Medicine`（`source="nfc_tag"`，不依赖任何存储）；
-   - 否则当作历史标签 UID → 本地档案 `resolveByTagUid` 反查；查不到提示「未找到该标签绑定的药品，请先录入并写入标签」；空标签提示「标签里没有药品信息，请重新录入并写入标签」；
+1. 非写标签状态下碰标签：`MainActivity.readTagAndRecognize` 读取 NDEF 首条文本与标签硬件 UID；
+2. `RecognitionViewModel.loadByTagContent(raw, tagUid)` → `ReadTaggedMedicine`：
+   - 解码 `NfcMedicinePayload` 成功 → 先按载荷展示药名、规格、厂家、有效期、追溯码与板号（如「第 1/3 板」）；解码失败提示「这不是 MediTag 药品标签」，不再按 UID 反查；
+   - 用标签 UID 在本地档案 `resolveByTagUid` 定位 药板 → 批次 → 药组：展示同药其他盒数与总板数/已贴板数；若本机档案字段（药名/规格/厂家/日期/追溯码/板号）与标签载荷不一致，提示「本机档案和这张标签内容不一致，建议重新写入标签」；本机无记录时仅按标签内容展示并提示未找到本机档案；
 3. `CalculateExpiryStatus` 按统一口径算 `VALID/EXPIRING/EXPIRED/UNKNOWN`（解析失败绝不放行）；
 4. 零点击自动播报：`BuildMedicineAnnouncement` 生成口语化文案（药名 + 有效期 + 能不能吃），交 `VoiceGuide`（系统 `TextToSpeech`）朗读；「再听一遍」直接重念同一句（不再合成音频、不联网）；离开页面停止朗读。
 
@@ -253,3 +270,19 @@ NDEF 文本记录，UTF-8 紧凑 JSON：
 - 标签容量受 NDEF 大小限制，长药名在 NTAG213 上会提示容量不足；
 - 条码模式识别效果取决于模型对编码的知识，识别不出时需手动填写（候选不自动落库，老人可改）；
 - 不连后台时后台看板无数据；切回云端模式需从 Git 历史恢复设备端云端仓储与配对实现，并调整 `StandaloneModule` 绑定。
+
+---
+
+## 9. 核心场景补齐（2026-12-21）
+
+| 场景 | 已实现能力 |
+|------|-----------|
+| 药箱管理闭环 | 库存页按药组卡片「×N 盒 + 最紧急效期」展示，支持药名/规格/厂家/追溯码搜索；详情列每个批次（盒）及「已贴 X/Y 板」：展示入库照片、编辑药组与批次字段（`MedicineFormValidator` 校验药名与日期）、二次确认删除某盒（清照片与药板绑定）、单板补写/重写 NFC 标签 |
+| 一药多板 | 写标签前填写药板数量（默认 1）生成槽位；连续写第 1 板 → 回读校验 → 绑定 → 自动推进下一板，中途可暂停，未写板详情可补写；同一 UID 全局只属一板，重写替换旧 UID；每板标签写完整药品信息 + 板号，药盒丢失仍可识别 |
+| 重复录入防护 | 入库前只对「相同追溯码」提示可能重复扫同一盒，再点「仍然新增一盒」才强制入库；同名同效期直接并入同药组作为新的一盒 |
+| 碰一碰识别页 | 按新版载荷展示（药名/规格/厂家/效期/追溯码/板号），按 UID 定位本地 板→Pack→Drug，显示同药其他盒/板数，本地档案与标签不一致时提示重写；后台预取说明书要点、说明书全屏面板与语音问答（与录入结果页共用 `QaController` + `HealthQaAssistantCard`） |
+| 主动提醒 | `reminder/ExpiryReminder.kt`：每天 9 点 AlarmManager 检查本地药箱，有已过期/快到期药品时发本地通知（按药组计数，点开直达药箱）；Android 13+ 申请通知权限；开机重建闹钟 |
+| 成本与稳定性 | `LocalInstructionCache` 按追溯码优先/药名兜底缓存说明书 30 天，离线可读、减少重复模型请求；入库与编辑日期格式即时校验 |
+| 共享组件 | `HealthQaAssistantCard`、`HealthInstructionSections`、`HealthOverlayPanel` 等复用，避免页面重复实现 |
+
+**仍待后续**：数据导出/导入（换机迁移）、ASR 系统语音兜底。

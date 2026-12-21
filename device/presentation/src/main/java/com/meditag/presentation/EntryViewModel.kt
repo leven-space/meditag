@@ -5,15 +5,19 @@ import androidx.lifecycle.viewModelScope
 import com.meditag.domain.capture.FrameSample
 import com.meditag.domain.capture.VideoCapturePlan
 import com.meditag.domain.capture.VideoPhase
+import com.meditag.domain.model.Drug
 import com.meditag.domain.model.DrugInstruction
-import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicineFormValidator
 import com.meditag.domain.model.MedicinePhoto
+import com.meditag.domain.model.MedicineQaContext
+import com.meditag.domain.model.Pack
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.scan.BarcodeKind
 import com.meditag.domain.scan.BarcodeResult
 import com.meditag.domain.repository.AiRecognitionException
+import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
 import com.meditag.domain.usecase.AskMedicineQuestion
 import com.meditag.domain.usecase.BindTag
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** 取景框当前色调：NEUTRAL 等待，GOOD 达标，WARN 需调整或重复提醒。 */
@@ -50,6 +55,7 @@ class EntryViewModel @Inject constructor(
     private val recognizeMedicine: RecognizeMedicine,
     private val lookupDrugByCode: LookupDrugByCode,
     private val lookupDrugInstruction: LookupDrugInstruction,
+    private val medicineRepository: MedicineRepository,
     askMedicineQuestion: AskMedicineQuestion,
     speechInput: SpeechInput,
     private val streamingTts: StreamingSpeechSynthesizer,
@@ -125,8 +131,16 @@ class EntryViewModel @Inject constructor(
         val instructionError: String? = null,
         /** 说明书全屏面板是否展开：识别成功后自动带上。 */
         val showInstruction: Boolean = false,
-        val savedMedicine: Medicine? = null,
-        val savedPackId: String? = null,
+        /** 药箱里已有相同追溯码药盒时的二次确认提示；非空时再点一次按钮才强制新增一盒。 */
+        val duplicateWarning: String? = null,
+        val savedDrug: Drug? = null,
+        val savedPack: Pack? = null,
+        /** 写标签前填写的药板数量（默认 1 板，上限 [Pack.MAX_BOARDS]）。 */
+        val boardCount: Int = 1,
+        /** 正在按板数生成药板槽位。 */
+        val preparingTag: Boolean = false,
+        /** 当前等待写入/正在写入的药板 id；null 表示未在写标签。 */
+        val writingBoardId: String? = null,
         /** 等待用户把标签靠近手机写入；为 true 时 NFC 事件走写标签分支。 */
         val awaitingTagWrite: Boolean = false,
         val bindingTag: Boolean = false,
@@ -163,8 +177,9 @@ class EntryViewModel @Inject constructor(
         streamingTts = streamingTts,
         voiceGuide = voiceGuide,
         askMedicineQuestion = askMedicineQuestion,
-        readState = { _uiState.value },
-        writeState = { _uiState.value = it },
+        readQa = { _uiState.value.toQaState() },
+        writeQa = { qaState -> _uiState.value = _uiState.value.applyQa(qaState) },
+        buildContext = { qaContext(_uiState.value) },
     )
 
     /** 视频引导采集状态机协作对象：阶段推进/取景提示/语音提醒内聚在此。 */
@@ -175,9 +190,17 @@ class EntryViewModel @Inject constructor(
         onFramesReady = ::recognizeCaptured,
     )
 
-    fun onNameChange(value: String) = update { copy(name = value, nameFromAi = false, error = null) }
-    fun onProductionDateChange(value: String) = update { copy(productionDate = value, error = null) }
-    fun onExpiryDateChange(value: String) = update { copy(expiryDate = value, error = null) }
+    fun onNameChange(value: String) = update {
+        copy(name = value, nameFromAi = false, error = null, duplicateWarning = null)
+    }
+
+    fun onProductionDateChange(value: String) = update {
+        copy(productionDate = value, error = null, duplicateWarning = null)
+    }
+
+    fun onExpiryDateChange(value: String) = update {
+        copy(expiryDate = value, error = null, duplicateWarning = null)
+    }
 
     /**
      * AI/扫码候选只做预填，仍须人工点「确认入库」才算落库。
@@ -195,6 +218,7 @@ class EntryViewModel @Inject constructor(
             aiCandidate = candidate.copy(traceCode = candidate.traceCode ?: aiCandidate?.traceCode),
             productionDate = incomingProduction ?: productionDate,
             expiryDate = incomingExpiry ?: expiryDate,
+            duplicateWarning = null,
             error = null,
         )
     }
@@ -494,20 +518,35 @@ class EntryViewModel @Inject constructor(
         recognizeByCode(result.text)
     }
 
-    /** 人工确认入库：1 批次 + 1 板 + 关联识别照片落库，成功后引导写标签。 */
-    fun confirmAndSave() {
+    /**
+     * 人工确认入库：新增一盒（同药组自动并入）+ 关联识别照片落库，成功后引导写标签。
+     * 药箱已有相同追溯码药盒时先给二次确认（可能重复扫了同一盒），[forceDuplicate] 为 true 才强制新增一盒；
+     * 同名同效期允许，直接作为同药组的新一盒。
+     */
+    fun confirmAndSave(forceDuplicate: Boolean = false) {
         val s = _uiState.value
-        if (s.name.isBlank()) {
-            update { copy(error = "药品名称不能为空，请重新录入") }
+        if (s.saving) return
+        MedicineFormValidator.validate(s.name, s.productionDate, s.expiryDate)?.let { message ->
+            update { copy(error = message) }
             return
         }
         // 优先用最近一次识别照片/视频帧；AI 失败但用户手动补全时，回退本次已采集的画面
         val photos = s.recognitionPhotos.ifEmpty { s.capturedPhotos }
             .take(MAX_CAPTURE_IMAGES)
             .toMedicinePhotos()
-        _uiState.value = s.copy(saving = true, error = null)
+        _uiState.value = s.copy(saving = true, error = null, duplicateWarning = null)
         viewModelScope.launch {
-            _uiState.value = try {
+            try {
+                if (!forceDuplicate) {
+                    val duplicate = findDuplicate(s)
+                    if (duplicate != null) {
+                        _uiState.value = _uiState.value.copy(
+                            saving = false,
+                            duplicateWarning = "药箱里已有相同追溯码的「${duplicate.drug.name}」，可能重复扫了同一盒，确认要再新增一盒吗？",
+                        )
+                        return@launch
+                    }
+                }
                 val saved = registerMedicine(
                     candidate = s.aiCandidate ?: MedicineCandidate(),
                     confirmedName = s.name,
@@ -519,10 +558,17 @@ class EntryViewModel @Inject constructor(
                 )
                 qa.cancelWork()
                 if (_uiState.value.showRecognitionResult) voiceGuide.stop()
-                _uiState.value.withQaCleared().copy(
+                _uiState.value = _uiState.value.withQaCleared().copy(
                     saving = false,
-                    savedMedicine = saved.medicine,
-                    savedPackId = saved.packId,
+                    savedDrug = saved.drug,
+                    savedPack = saved.pack,
+                    boardCount = 1,
+                    preparingTag = false,
+                    writingBoardId = null,
+                    awaitingTagWrite = false,
+                    bindingTag = false,
+                    tagWriteMessage = null,
+                    tagWriteError = null,
                     showRecognitionResult = false,
                     // 照片/视频帧已由仓储落盘关联，释放内存中的 JPEG 字节
                     capturedPhotos = emptyList(),
@@ -531,25 +577,112 @@ class EntryViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MedicineRepositoryException) {
-                _uiState.value.copy(saving = false, error = e.message ?: "保存失败，请重试")
+                _uiState.value = _uiState.value.copy(saving = false, error = e.message ?: "保存失败，请重试")
             } catch (e: Exception) {
-                _uiState.value.copy(saving = false, error = "保存失败，请重试")
+                _uiState.value = _uiState.value.copy(saving = false, error = "保存失败，请重试")
             }
         }
     }
 
-    /**
-     * 生成写入 NFC 标签的自包含载荷文本（药名 + 生产日期 + 有效期至 + 追溯码）。
-     * 尚未入库或药名过长无法写入时返回 null，由页面提示重新录入。
-     */
-    fun buildTagPayload(): String? {
-        val medicine = _uiState.value.savedMedicine ?: return null
-        return runCatching { NfcMedicinePayload.fromMedicine(medicine).encode() }.getOrNull()
+    /** 查重：只检查相同追溯码（可能重复扫同一盒）；读取失败不阻塞入库。 */
+    private suspend fun findDuplicate(state: UiState): DuplicateMatch? {
+        val code = (state.aiCandidate?.traceCode ?: state.scannedCode)?.trim().orEmpty()
+        if (code.isEmpty()) return null
+        val library = runCatching { medicineRepository.loadLibrary() }.getOrNull() ?: return null
+        val pack = library.packs.firstOrNull { it.traceCode?.trim() == code } ?: return null
+        val drug = library.drugOf(pack) ?: return null
+        return DuplicateMatch(drug = drug, pack = pack)
     }
 
-    /** 进入等待写标签状态：下一次 NFC 事件由页面转成写载荷 + 绑定 UID。 */
-    fun startTagWrite() = update {
-        copy(awaitingTagWrite = true, tagWriteMessage = null, tagWriteError = null)
+    private data class DuplicateMatch(val drug: Drug, val pack: Pack)
+
+    /** 写标签前调整药板数量（默认 1 板）；已贴标签后不可再改。 */
+    fun adjustBoardCount(delta: Int) = update {
+        val pack = savedPack
+        if (pack != null && pack.boundBoardCount > 0) return@update this
+        copy(
+            boardCount = (boardCount + delta).coerceIn(1, Pack.MAX_BOARDS),
+            tagWriteError = null,
+        )
+    }
+
+    /**
+     * 生成写入 NFC 标签的自包含载荷（含当前药板号，如 1/3）。
+     * 尚未入库或药名过长无法写入时返回 null，由页面提示重新录入。
+     */
+    fun buildTagPayload(): NfcMedicinePayload? {
+        val state = _uiState.value
+        val drug = state.savedDrug ?: return null
+        val pack = state.savedPack ?: return null
+        val board = state.writingBoardId?.let { pack.board(it) }
+        val payload = NfcMedicinePayload.fromPack(drug, pack, board)
+        return payload.takeIf { runCatching { it.encodeCandidates() }.isSuccess }
+    }
+
+    /**
+     * 进入等待写标签状态：先按填写的板数生成药板槽位，再定位下一块未贴标签的药板；
+     * 下一次 NFC 事件由页面转成写载荷 + 绑定 UID，成功后自动推进到下一板。
+     */
+    fun startTagWrite() {
+        val state = _uiState.value
+        val pack = state.savedPack ?: return
+        if (state.preparingTag || state.bindingTag || state.awaitingTagWrite) return
+        _uiState.value = state.copy(preparingTag = true, tagWriteMessage = null, tagWriteError = null)
+        viewModelScope.launch {
+            try {
+                val prepared = medicineRepository.setBoardCount(pack.id, _uiState.value.boardCount)
+                val latest = _uiState.value
+                if (latest.savedPack?.id != pack.id) return@launch
+                val next = prepared.boards.firstOrNull { it.nfcUid.isNullOrBlank() }
+                if (next == null) {
+                    _uiState.value = latest.copy(
+                        savedPack = prepared,
+                        boardCount = prepared.boards.size,
+                        preparingTag = false,
+                        awaitingTagWrite = false,
+                        writingBoardId = null,
+                        tagWriteMessage = "全部 ${prepared.boards.size} 板标签都已写好",
+                    )
+                } else {
+                    _uiState.value = latest.copy(
+                        savedPack = prepared,
+                        boardCount = prepared.boards.size,
+                        preparingTag = false,
+                        awaitingTagWrite = true,
+                        writingBoardId = next.id,
+                        tagWriteError = null,
+                        tagWriteMessage = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    preparingTag = false,
+                    awaitingTagWrite = false,
+                    writingBoardId = null,
+                    tagWriteError = e.message ?: "准备药板失败，请重试",
+                )
+            }
+        }
+    }
+
+    /** 中途暂停连续写标签：保留已写进度，未写药板可稍后在药箱详情里补写。 */
+    fun pauseTagWrite() {
+        val state = _uiState.value
+        val pack = state.savedPack
+        val bound = pack?.boundBoardCount ?: 0
+        val total = pack?.boards?.size ?: 0
+        _uiState.value = state.copy(
+            awaitingTagWrite = false,
+            writingBoardId = null,
+            preparingTag = false,
+            tagWriteMessage = if (total > 0 && bound > 0 && bound < total) {
+                "已写 $bound/$total 板，可稍后在药箱里继续补写"
+            } else {
+                state.tagWriteMessage
+            },
+        )
     }
 
     /**
@@ -561,6 +694,8 @@ class EntryViewModel @Inject constructor(
         update {
             copy(
                 awaitingTagWrite = false,
+                writingBoardId = null,
+                preparingTag = false,
                 bindingTag = false,
                 tagWriteMessage = null,
                 tagWriteError = null,
@@ -569,7 +704,8 @@ class EntryViewModel @Inject constructor(
     }
 
     /**
-     * NFC 写入结果回调：写成功才继续把 UID 绑定到本地档案。
+     * NFC 写入结果回调：写成功才继续把 UID 绑定到当前药板。
+     * 绑定成功后若还有未贴标签的药板，自动进入下一板的等待写入状态；全部写完给出完成提示。
      * [failureReason] 为 app 层给出的具体失败原因（如标签容量不足/只读/回读不一致），为空时用兜底文案。
      */
     fun onTagWritten(tagUid: String, written: Boolean, failureReason: String? = null) {
@@ -577,28 +713,59 @@ class EntryViewModel @Inject constructor(
             update {
                 copy(
                     awaitingTagWrite = false,
+                    writingBoardId = null,
                     tagWriteError = failureReason ?: "标签写入失败，请换个标签或重试",
                 )
             }
             return
         }
-        val packId = _uiState.value.savedPackId
-        if (packId.isNullOrBlank()) {
-            update { copy(awaitingTagWrite = false, tagWriteError = "缺少药板信息，请重新录入") }
+        val state = _uiState.value
+        val pack = state.savedPack
+        val boardId = state.writingBoardId
+        if (pack == null || boardId.isNullOrBlank()) {
+            update {
+                copy(
+                    awaitingTagWrite = false,
+                    writingBoardId = null,
+                    tagWriteError = "缺少药板信息，请重新录入",
+                )
+            }
             return
         }
         update {
             copy(awaitingTagWrite = false, bindingTag = true, tagWriteMessage = null, tagWriteError = null)
         }
         viewModelScope.launch {
-            _uiState.value = try {
-                bindTag(tagUid, packId)
-                _uiState.value.copy(bindingTag = false, tagWriteMessage = "标签写入成功，可以贴到药盒上了")
+            try {
+                val updated = bindTag(tagUid, pack.id, boardId)
+                val writtenBoard = updated.board(boardId)
+                val next = updated.boards.firstOrNull { it.nfcUid.isNullOrBlank() }
+                val latest = _uiState.value
+                if (next != null) {
+                    _uiState.value = latest.copy(
+                        savedPack = updated,
+                        boardCount = updated.boards.size,
+                        bindingTag = false,
+                        writingBoardId = next.id,
+                        awaitingTagWrite = true,
+                        tagWriteMessage = "第 ${writtenBoard?.index ?: "?"} 板写入成功，请贴到药板上；再把第 ${next.index} 板标签靠近手机",
+                    )
+                } else {
+                    _uiState.value = latest.copy(
+                        savedPack = updated,
+                        boardCount = updated.boards.size,
+                        bindingTag = false,
+                        writingBoardId = null,
+                        awaitingTagWrite = false,
+                        tagWriteMessage = "全部 ${updated.boards.size} 板标签写入成功，可以贴到药板上了",
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value.copy(
+                _uiState.value = _uiState.value.copy(
                     bindingTag = false,
+                    writingBoardId = null,
                     tagWriteError = "标签已写入，但本机档案保存失败，请重新绑定",
                 )
             }
@@ -607,8 +774,11 @@ class EntryViewModel @Inject constructor(
 
     fun clearSaved() = update {
         copy(
-            savedMedicine = null,
-            savedPackId = null,
+            savedDrug = null,
+            savedPack = null,
+            boardCount = 1,
+            preparingTag = false,
+            writingBoardId = null,
             awaitingTagWrite = false,
             bindingTag = false,
             tagWriteMessage = null,
@@ -644,6 +814,36 @@ class EntryViewModel @Inject constructor(
         qaThinking = false,
         qaSpeaking = false,
         qaError = null,
+        duplicateWarning = null,
+    )
+
+    private fun qaContext(state: UiState): MedicineQaContext = MedicineQaContext(
+        name = state.name.trim().ifEmpty { state.instruction?.name.orEmpty() },
+        productionDate = state.productionDate.trim().ifEmpty { null },
+        expiryDate = state.expiryDate.trim().ifEmpty { null },
+        traceCode = state.aiCandidate?.traceCode ?: state.scannedCode,
+        instruction = state.instruction,
+        fromVideo = RecognitionResultText.isVideoFrames(state.recognitionPhotos),
+        today = LocalDate.now(),
+    )
+
+    private fun UiState.toQaState(): QaUiState = QaUiState(
+        enabled = showRecognitionResult,
+        messages = qaMessages,
+        listening = qaListening,
+        partial = qaPartial,
+        thinking = qaThinking,
+        speaking = qaSpeaking,
+        error = qaError,
+    )
+
+    private fun UiState.applyQa(qaState: QaUiState): UiState = copy(
+        qaMessages = qaState.messages,
+        qaListening = qaState.listening,
+        qaPartial = qaState.partial,
+        qaThinking = qaState.thinking,
+        qaSpeaking = qaState.speaking,
+        qaError = qaState.error,
     )
 
     /** 进入识别态：清空旧问答与错误/提示，并退出结果页。 */

@@ -1,22 +1,28 @@
 package com.meditag.presentation
 
 import com.meditag.domain.capture.FrameSample
+import com.meditag.domain.model.Board
+import com.meditag.domain.model.Drug
 import com.meditag.domain.model.DrugInstruction
-import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.DrugMatcher
 import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicineLibrary
 import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.MedicineQaContext
 import com.meditag.domain.model.MedicineQaExchange
-import com.meditag.domain.model.RegisteredMedicine
+import com.meditag.domain.model.Pack
+import com.meditag.domain.model.PackInput
+import com.meditag.domain.model.RegisteredPack
+import com.meditag.domain.model.TaggedMedicine
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.AiRecognitionException
-import com.meditag.domain.scan.BarcodeKind
-import com.meditag.domain.scan.BarcodeResult
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DrugInfoRepository
 import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
+import com.meditag.domain.scan.BarcodeKind
+import com.meditag.domain.scan.BarcodeResult
 import com.meditag.domain.usecase.AskMedicineQuestion
 import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.LookupDrugByCode
@@ -43,9 +49,10 @@ import org.junit.Test
 /**
  * 单机模式录入页守门测试（纯 JVM）：
  * 1. 条码识别：空码不发请求、成功预填候选、失败给可读原因；
- * 2. 自包含标签载荷：入库后生成，未入库为 null；
- * 3. 标签写入结果：失败原因透传、成功绑定本地档案并提示成功；
- * 4. 照片识别把带面标识的 [MedicinePhoto] 交给仓储。
+ * 2. 新版自包含标签载荷：入库后生成，含板号；未入库为 null；
+ * 3. 一药多板：写标签前填板数（默认 1）生成槽位、连续写多板自动推进、可暂停续写；
+ * 4. 标签写入结果：失败原因透传、成功绑定到当前药板；
+ * 5. 查重只对相同追溯码提示；照片识别把带面标识的 [MedicinePhoto] 交给仓储。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EntryViewModelStandaloneTest {
@@ -162,21 +169,7 @@ class EntryViewModelStandaloneTest {
     @Test
     fun `buildTagPayload encodes self contained payload after confirm save`() {
         val medicineRepo = FakeMedicineRepository()
-        val ai = FakeAiRepository(
-            onImage = {
-                MedicineCandidate(
-                    name = "阿托伐他汀钙片",
-                    nameConfidence = 0.95f,
-                    productionDate = "2025-03",
-                    productionDateConfidence = 0.9f,
-                    expiryDate = "2027-03",
-                    expiryDateConfidence = 0.9f,
-                    traceCode = "6901234567890",
-                    traceCodeConfidence = 1f,
-                )
-            },
-        )
-        val viewModel = createViewModel(ai = ai, medicineRepo = medicineRepo)
+        val viewModel = createViewModel(medicineRepo = medicineRepo)
         viewModel.applyCandidate(
             MedicineCandidate(
                 name = "阿托伐他汀钙片",
@@ -192,14 +185,95 @@ class EntryViewModelStandaloneTest {
 
         viewModel.confirmAndSave()
 
-        val saved = viewModel.uiState.value.savedMedicine
+        val saved = viewModel.uiState.value.savedPack
         assertNotNull("确认入库后应生成本地保存结果", saved)
-        assertEquals("pack-fixed", viewModel.uiState.value.savedPackId)
-        val payload = NfcMedicinePayload.decode(viewModel.buildTagPayload())
+        assertEquals("pack-fixed", saved?.id)
+        assertEquals("阿托伐他汀钙片", viewModel.uiState.value.savedDrug?.name)
+        val payload = viewModel.buildTagPayload()
         assertEquals("阿托伐他汀钙片", payload?.name)
         assertEquals("2025-03", payload?.productionDate)
         assertEquals("2027-03", payload?.expiryDate)
         assertEquals("6901234567890", payload?.traceCode)
+        assertNull("未生成药板槽位时不带板号", payload?.boardLabel)
+    }
+
+    @Test
+    fun `default board count is one and can be adjusted before writing`() {
+        val medicineRepo = FakeMedicineRepository()
+        val viewModel = createViewModel(medicineRepo = medicineRepo)
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
+
+        assertEquals(1, viewModel.uiState.value.boardCount)
+
+        viewModel.adjustBoardCount(2)
+        assertEquals(3, viewModel.uiState.value.boardCount)
+
+        viewModel.startTagWrite()
+        val state = viewModel.uiState.value
+        assertEquals("按填写板数生成 3 个药板槽位", 3, state.savedPack?.boards?.size)
+        assertEquals("1/3", viewModel.buildTagPayload()?.boardLabel)
+        assertTrue(state.awaitingTagWrite)
+        assertEquals(1, state.savedPack?.boards?.first()?.index)
+    }
+
+    @Test
+    fun `continuous tag writing advances to next board and completes when all bound`() {
+        val medicineRepo = FakeMedicineRepository()
+        val viewModel = createViewModel(medicineRepo = medicineRepo)
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
+        viewModel.adjustBoardCount(2)
+        viewModel.startTagWrite()
+
+        viewModel.onTagWritten(tagUid = "UID-1", written = true)
+        var state = viewModel.uiState.value
+        assertTrue("写完第 1 板自动等待下一板", state.awaitingTagWrite)
+        assertEquals(2, state.savedPack?.boards?.first { it.id == state.writingBoardId }?.index)
+        assertTrue(state.tagWriteMessage.orEmpty().contains("第 1 板写入成功"))
+        assertTrue(state.tagWriteMessage.orEmpty().contains("第 2 板"))
+        assertEquals("2/3", viewModel.buildTagPayload()?.boardLabel)
+
+        viewModel.onTagWritten(tagUid = "UID-2", written = true)
+        state = viewModel.uiState.value
+        assertTrue(state.awaitingTagWrite)
+        assertEquals(3, state.savedPack?.boards?.first { it.id == state.writingBoardId }?.index)
+
+        viewModel.onTagWritten(tagUid = "UID-3", written = true)
+        state = viewModel.uiState.value
+        assertFalse("全部写完后停止等待", state.awaitingTagWrite)
+        assertFalse(state.bindingTag)
+        assertNull(state.writingBoardId)
+        assertEquals("全部 3 板标签写入成功，可以贴到药板上了", state.tagWriteMessage)
+        assertEquals(3, state.savedPack?.boundBoardCount)
+        assertEquals(
+            listOf("UID-1", "UID-2", "UID-3"),
+            state.savedPack?.boards?.map { it.nfcUid },
+        )
+    }
+
+    @Test
+    fun `pause tag write keeps progress and start resumes from next unbound board`() {
+        val medicineRepo = FakeMedicineRepository()
+        val viewModel = createViewModel(medicineRepo = medicineRepo)
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
+        viewModel.adjustBoardCount(2)
+        viewModel.startTagWrite()
+        viewModel.onTagWritten(tagUid = "UID-1", written = true)
+
+        viewModel.pauseTagWrite()
+
+        var state = viewModel.uiState.value
+        assertFalse(state.awaitingTagWrite)
+        assertEquals("已写 1/3 板，可稍后在药箱里继续补写", state.tagWriteMessage)
+        assertEquals(1, state.savedPack?.boundBoardCount)
+
+        viewModel.startTagWrite()
+        state = viewModel.uiState.value
+        assertTrue(state.awaitingTagWrite)
+        assertEquals(2, state.savedPack?.boards?.first { it.id == state.writingBoardId }?.index)
+        assertEquals("2/3", viewModel.buildTagPayload()?.boardLabel)
     }
 
     @Test
@@ -217,12 +291,14 @@ class EntryViewModelStandaloneTest {
 
         viewModel.confirmAndSave()
 
-        assertNull(viewModel.uiState.value.savedMedicine?.expiryDate)
+        assertNull(viewModel.uiState.value.savedPack?.expiryDate)
     }
 
     @Test
     fun `onTagWritten failure surfaces writer reason from main activity`() {
         val viewModel = createViewModel()
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
         viewModel.startTagWrite()
 
         viewModel.onTagWritten(
@@ -239,6 +315,8 @@ class EntryViewModelStandaloneTest {
     @Test
     fun `onTagWritten failure without reason falls back to generic hint`() {
         val viewModel = createViewModel()
+        viewModel.onNameChange("布洛芬")
+        viewModel.confirmAndSave()
         viewModel.startTagWrite()
 
         viewModel.onTagWritten(tagUid = "04A1B2C3", written = false)
@@ -247,7 +325,7 @@ class EntryViewModelStandaloneTest {
     }
 
     @Test
-    fun `onTagWritten success binds tag uid to saved pack and reports success`() {
+    fun `onTagWritten success binds tag uid to current board and reports success`() {
         val medicineRepo = FakeMedicineRepository()
         val viewModel = createViewModel(medicineRepo = medicineRepo)
         viewModel.applyCandidate(MedicineCandidate(name = "布洛芬", nameConfidence = 0.9f))
@@ -259,8 +337,10 @@ class EntryViewModelStandaloneTest {
         val state = viewModel.uiState.value
         assertFalse(state.awaitingTagWrite)
         assertFalse(state.bindingTag)
-        assertEquals("04A1B2C3" to "pack-fixed", medicineRepo.lastBind)
-        assertEquals("标签写入成功，可以贴到药盒上了", state.tagWriteMessage)
+        assertEquals("04A1B2C3", state.savedPack?.boards?.single()?.nfcUid)
+        assertEquals("pack-fixed", medicineRepo.lastBind?.first)
+        assertEquals("04A1B2C3", medicineRepo.lastBind?.third)
+        assertEquals("全部 1 板标签写入成功，可以贴到药板上了", state.tagWriteMessage)
         assertNull(state.tagWriteError)
     }
 
@@ -338,7 +418,7 @@ class EntryViewModelStandaloneTest {
 
         viewModel.confirmAndSave()
 
-        assertNotNull(viewModel.uiState.value.savedMedicine)
+        assertNotNull(viewModel.uiState.value.savedPack)
         assertTrue(medicineRepo.lastPhotos.isEmpty())
     }
 
@@ -418,6 +498,45 @@ class EntryViewModelStandaloneTest {
         assertEquals("相册照片读取失败，请换一张或改用录像", viewModel.uiState.value.error)
     }
 
+    @Test
+    fun `same trace code warns duplicate and force adds on second confirm`() {
+        val repo = FakeMedicineRepository(
+            existing = listOf(
+                PackInput(name = "阿托伐他汀钙片", expiryDate = "2027-03", traceCode = "6901234567890"),
+            ),
+        )
+        val viewModel = createViewModel(medicineRepo = repo)
+        viewModel.applyCandidate(
+            MedicineCandidate(name = "阿托伐他汀钙片", nameConfidence = 0.9f, traceCode = "6901234567890"),
+        )
+
+        viewModel.confirmAndSave()
+
+        assertTrue(viewModel.uiState.value.duplicateWarning.orEmpty().contains("相同追溯码"))
+        assertTrue(viewModel.uiState.value.duplicateWarning.orEmpty().contains("阿托伐他汀钙片"))
+        assertNull(viewModel.uiState.value.savedPack)
+
+        viewModel.confirmAndSave(forceDuplicate = true)
+
+        assertNotNull(viewModel.uiState.value.savedPack)
+        assertNull(viewModel.uiState.value.duplicateWarning)
+    }
+
+    @Test
+    fun `same name and expiry without same trace code is allowed as another pack`() {
+        val repo = FakeMedicineRepository(
+            existing = listOf(PackInput(name = "阿托伐他汀钙片", expiryDate = "2027-03")),
+        )
+        val viewModel = createViewModel(medicineRepo = repo)
+        viewModel.onNameChange("阿托伐他汀钙片")
+        viewModel.onExpiryDateChange("2027-03")
+
+        viewModel.confirmAndSave()
+
+        assertNull(viewModel.uiState.value.duplicateWarning)
+        assertNotNull(viewModel.uiState.value.savedPack)
+    }
+
     private fun createViewModel(
         ai: AiRecognitionRepository = FakeAiRepository(),
         medicineRepo: FakeMedicineRepository = FakeMedicineRepository(),
@@ -428,6 +547,7 @@ class EntryViewModelStandaloneTest {
         recognizeMedicine = RecognizeMedicine(ai),
         lookupDrugByCode = LookupDrugByCode(drugInfo),
         lookupDrugInstruction = LookupDrugInstruction(drugInfo),
+        medicineRepository = medicineRepo,
         askMedicineQuestion = AskMedicineQuestion(
             object : MedicineQaRepository {
                 override suspend fun answer(
@@ -475,25 +595,81 @@ class EntryViewModelStandaloneTest {
         override suspend fun recognizeByCode(code: String): MedicineCandidate = onCode(code)
     }
 
-    private class FakeMedicineRepository : MedicineRepository {
-        var lastBind: Pair<String, String>? = null
+    private class FakeMedicineRepository(
+        existing: List<PackInput> = emptyList(),
+    ) : MedicineRepository {
+        val drugs = mutableListOf<Drug>()
+        val packs = mutableListOf<Pack>()
         var lastPhotos: List<MedicinePhoto> = emptyList()
+        var lastBind: Triple<String, String, String>? = null
 
-        override suspend fun resolveByTagUid(uid: String): Medicine? = null
+        init {
+            existing.forEach { input ->
+                val drug = drugs.firstOrNull { DrugMatcher.sameGroup(it, input.name, input.spec, input.producer) }
+                    ?: Drug(id = "drug-existing-${drugs.size + 1}", name = input.name, spec = input.spec, producer = input.producer)
+                        .also { drugs += it }
+                packs += Pack(
+                    id = "pack-existing-${packs.size + 1}",
+                    drugId = drug.id,
+                    productionDate = input.productionDate,
+                    expiryDate = input.expiryDate,
+                    traceCode = input.traceCode,
+                )
+            }
+        }
 
-        override suspend fun register(
-            medicine: Medicine,
-            photos: List<MedicinePhoto>,
-        ): RegisteredMedicine {
+        override suspend fun loadLibrary(): MedicineLibrary = MedicineLibrary(drugs.toList(), packs.toList())
+
+        override suspend fun registerPack(input: PackInput, photos: List<MedicinePhoto>): RegisteredPack {
             lastPhotos = photos
-            return RegisteredMedicine(medicine.copy(id = "medicine-fixed"), packId = "pack-fixed")
+            val drug = drugs.firstOrNull { DrugMatcher.sameGroup(it, input.name, input.spec, input.producer) }
+                ?: Drug(id = "drug-fixed", name = input.name, spec = input.spec, producer = input.producer)
+                    .also { drugs += it }
+            val pack = Pack(
+                id = "pack-fixed",
+                drugId = drug.id,
+                productionDate = input.productionDate,
+                expiryDate = input.expiryDate,
+                traceCode = input.traceCode,
+                source = input.source,
+            )
+            packs += pack
+            return RegisteredPack(drug, pack)
         }
 
-        override suspend fun bindTag(uid: String, packId: String) {
-            lastBind = uid to packId
+        override suspend fun setBoardCount(packId: String, count: Int): Pack {
+            val existing = packs.first { it.id == packId }
+            val oldById = existing.boards.associateBy { it.id }
+            val kept = existing.boards.filter { it.index <= count }.toMutableList()
+            val existingIndexes = kept.map { it.index }.toSet()
+            for (index in 1..count) {
+                if (index !in existingIndexes) {
+                    kept += Board(id = "board-$index", index = index)
+                }
+            }
+            val updated = existing.copy(boards = kept.sortedBy { it.index })
+            packs.replaceAll { if (it.id == packId) updated else it }
+            check(oldById.isNotEmpty() || updated.boards.isNotEmpty())
+            return updated
         }
 
-        override suspend fun listMedicines(): List<Medicine> = emptyList()
+        override suspend fun bindBoardTag(packId: String, boardId: String, uid: String): Pack {
+            lastBind = Triple(packId, boardId, uid)
+            val existing = packs.first { it.id == packId }
+            val updated = existing.copy(
+                boards = existing.boards.map { board ->
+                    when {
+                        board.id == boardId -> board.copy(nfcUid = uid)
+                        board.nfcUid.equals(uid, ignoreCase = true) -> board.copy(nfcUid = null)
+                        else -> board
+                    }
+                },
+            )
+            packs.replaceAll { if (it.id == packId) updated else it }
+            return updated
+        }
+
+        override suspend fun resolveByTagUid(uid: String): TaggedMedicine? = null
     }
 
     private class RecordingVoiceGuide : VoiceGuide {
