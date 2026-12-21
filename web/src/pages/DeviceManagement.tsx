@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { devicesApi, errorMessage } from '../api/client'
+import { UI_UX_STAGE } from '../stage'
 import type { Device, PairingCode } from '../types'
 
 function fmt(value?: string): string {
@@ -62,14 +63,22 @@ export function DeviceManagement() {
   return (
     <section>
       <h2>设备管理</h2>
-      <p className="muted">老人不需要注册登录。点「添加设备」生成 6 位数字，让老人在这台手机上输入一次即可。</p>
+      <p className="muted">
+        {UI_UX_STAGE
+          ? '老人不需要注册登录；UI/UX 开发阶段已关闭设备注册与配对码生成，仅保留设备列表。'
+          : '老人不需要注册登录。点「添加设备」生成 6 位数字，让老人在这台手机上输入一次即可。'}
+      </p>
 
       <div className="row">
-        <button className="btn primary" onClick={createCode}>添加设备</button>
+        {!UI_UX_STAGE && <button className="btn primary" onClick={createCode}>添加设备</button>}
         <button className="btn secondary" onClick={load}>刷新</button>
       </div>
 
-      {pairingCode && (
+      {UI_UX_STAGE && (
+        <p className="stage-inline-note">UI/UX 开发阶段：设备注册（添加设备 / 生成配对码）已关闭。</p>
+      )}
+
+      {!UI_UX_STAGE && pairingCode && (
         <div className="pairing-code">
           <p>把这 6 位数字告诉老人，10 分钟内有效：</p>
           <strong>{pairingCode.code}</strong>

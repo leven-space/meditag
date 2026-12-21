@@ -68,8 +68,13 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (me: MeResponse) => void
   return (
     <main>
       <header>
-        <h1>安心药盒 · 家庭药品看板</h1>
-        <p>用手机号登录，查看和管理家里的药品与设备</p>
+        <div className="brand">
+          <img className="brand-logo" src="/logo-mark.png" alt="" />
+          <div>
+            <h1>安心药盒 · 家庭药品看板</h1>
+            <p>用手机号登录，查看和管理家里的药品与设备</p>
+          </div>
+        </div>
       </header>
 
       <section className="auth-card">

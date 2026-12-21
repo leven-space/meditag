@@ -5,6 +5,7 @@ import { DeviceLogTimeline } from './pages/DeviceLogTimeline'
 import { DeviceManagement } from './pages/DeviceManagement'
 import { AdminConfig } from './pages/AdminConfig'
 import { LoginPage } from './pages/LoginPage'
+import { UI_UX_STAGE } from './stage'
 import type { MeResponse } from './types'
 
 type Tab = 'inventory' | 'logs' | 'devices' | 'admin'
@@ -14,17 +15,22 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>('inventory')
   const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
+    setLoading(true)
     authApi
       .me()
-      .then(setMe)
+      .then((next) => {
+        setMe(next)
+        setError('')
+      })
       .catch((e) => {
         if (!(e instanceof UnauthorizedError)) setError(errorMessage(e))
         setMe(null)
       })
       .finally(() => setLoading(false))
-  }, [])
+  }, [reloadKey])
 
   if (loading) {
     return (
@@ -35,6 +41,24 @@ export default function App() {
   }
 
   if (!me) {
+    // UI/UX 开发阶段：登录页已关闭，未拿到后端预览会话时只提示检查后端开关，不展示登录/注册表单
+    if (UI_UX_STAGE) {
+      return (
+        <main>
+          <section className="auth-card stage-card">
+            <h2>UI/UX 开发阶段 · 登录已关闭</h2>
+            <p className="muted">网页端直接以默认管理员身份进入，无需登录；设备注册入口已关闭。</p>
+            <p className="muted">
+              未获取到预览会话，请确认后端以 <code>MEDITAG_UIUX_STAGE=true</code> 启动后重试。
+            </p>
+            {error && <p className="error-inline">{error}</p>}
+            <div className="row">
+              <button className="btn primary" onClick={() => setReloadKey((k) => k + 1)}>重试</button>
+            </div>
+          </section>
+        </main>
+      )
+    }
     return (
       <>
         {error && <p className="error">{error}</p>}
@@ -77,13 +101,20 @@ export default function App() {
   return (
     <main>
       <header className="topbar">
-        <div>
-          <h1>安心药盒 · 家庭药品看板</h1>
-          <p>
-            {me.user.nickname ?? '家人'}（{me.user.phone}）
-          </p>
+        <div className="brand">
+          <img className="brand-logo" src="/logo-mark.png" alt="" />
+          <div>
+            <h1>安心药盒 · 家庭药品看板</h1>
+            <p>
+              {me.user.nickname ?? '家人'}（{me.user.phone}）
+            </p>
+          </div>
         </div>
-        <button className="btn secondary" onClick={logout}>退出登录</button>
+        {UI_UX_STAGE ? (
+          <span className="stage-badge">UI/UX 开发阶段 · 登录已关闭</span>
+        ) : (
+          <button className="btn secondary" onClick={logout}>退出登录</button>
+        )}
       </header>
 
       <div className="family-bar">
