@@ -2,6 +2,8 @@ package com.meditag.domain.usecase
 
 import com.meditag.domain.model.Medicine
 import com.meditag.domain.model.MedicineCandidate
+import com.meditag.domain.model.MedicineFace
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
@@ -14,12 +16,17 @@ class RegisterMedicineTest {
 
     private class FakeRepo(private val failWith: Exception? = null) : MedicineRepository {
         var saved: Medicine? = null
+        var savedPhotos: List<MedicinePhoto> = emptyList()
 
         override suspend fun resolveByTagUid(uid: String): Medicine? = null
 
-        override suspend fun register(medicine: Medicine): RegisteredMedicine {
+        override suspend fun register(
+            medicine: Medicine,
+            photos: List<MedicinePhoto>,
+        ): RegisteredMedicine {
             if (failWith != null) throw failWith
             saved = medicine
+            savedPhotos = photos
             return RegisteredMedicine(medicine, "pack-1")
         }
 
@@ -48,6 +55,20 @@ class RegisterMedicineTest {
         val result = useCase(MedicineCandidate(), confirmedName = "手工药名")
 
         assertEquals("manual", result.medicine.source)
+    }
+
+    @Test
+    fun `确认入库时把识别照片一并交给仓储`() = runBlocking {
+        val repo = FakeRepo()
+        val useCase = RegisterMedicine(repo)
+        val photos = listOf(
+            MedicinePhoto(MedicineFace.FRONT, byteArrayOf(1, 2, 3)),
+            MedicinePhoto(MedicineFace.BACK, byteArrayOf(4, 5)),
+        )
+
+        useCase(MedicineCandidate(), confirmedName = "药名", photos = photos)
+
+        assertEquals(listOf(MedicineFace.FRONT, MedicineFace.BACK), repo.savedPhotos.map { it.face })
     }
 
     @Test

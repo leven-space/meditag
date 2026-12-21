@@ -9,6 +9,7 @@ import com.meditag.data.remote.TagBindDto
 import com.meditag.data.remote.toDomain
 import com.meditag.data.remote.toDto
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.DeviceNotBoundException
@@ -66,8 +67,12 @@ class MedicineRepositoryImpl @Inject constructor(
         }
     }
 
-    /** 建档：1 批次 + 1 板（packIndex=1），返回服务端确认的板 id 供绑定标签。 */
-    override suspend fun register(medicine: Medicine): RegisteredMedicine {
+    /**
+     * 建档：1 批次 + 1 板（packIndex=1），返回服务端确认的板 id 供绑定标签。
+     * 识别照片的服务端对象存储上传按 `docs/设备端_存储方案设计.md` 第 8 节后续接入，本期先保留签名。
+     */
+    @Suppress("UNUSED_PARAMETER")
+    override suspend fun register(medicine: Medicine, photos: List<MedicinePhoto>): RegisteredMedicine {
         val packId = UUID.randomUUID().toString()
         return try {
             val detail = api.register(

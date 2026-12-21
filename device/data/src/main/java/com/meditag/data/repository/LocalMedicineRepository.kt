@@ -2,6 +2,7 @@ package com.meditag.data.repository
 
 import com.meditag.data.local.LocalMedicineStore
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
@@ -31,16 +32,16 @@ class LocalMedicineRepository @Inject constructor(
         }
     }
 
-    override suspend fun register(medicine: Medicine): RegisteredMedicine {
+    override suspend fun register(medicine: Medicine, photos: List<MedicinePhoto>): RegisteredMedicine {
         val packId = UUID.randomUUID().toString()
-        try {
-            store.add(medicine, packId)
+        val stored = try {
+            store.add(medicine, packId, photos)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw MedicineRepositoryException("本机保存失败，请检查存储空间后重试", e)
         }
-        return RegisteredMedicine(medicine = medicine, packId = packId)
+        return RegisteredMedicine(medicine = stored, packId = packId)
     }
 
     override suspend fun bindTag(uid: String, packId: String) {

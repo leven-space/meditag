@@ -1,6 +1,7 @@
 package com.meditag.domain.usecase
 
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
@@ -17,8 +18,10 @@ class BindTagTest {
 
         override suspend fun resolveByTagUid(uid: String): Medicine? = null
 
-        override suspend fun register(medicine: Medicine): RegisteredMedicine =
-            RegisteredMedicine(medicine, "pack-1")
+        override suspend fun register(
+            medicine: Medicine,
+            photos: List<MedicinePhoto>,
+        ): RegisteredMedicine = RegisteredMedicine(medicine, "pack-1")
 
         override suspend fun bindTag(uid: String, packId: String) {
             if (failWith != null) throw failWith

@@ -57,7 +57,7 @@ import com.meditag.presentation.theme.ElderlySizes
  * iPhone 健康风格自绘字形：胶囊、相机、感应波纹（NFC）、喇叭、标签。
  * 用 Canvas 画，不额外引入 material-icons-extended 依赖；尺寸随容器缩放。
  */
-enum class HealthGlyph { Capsule, Camera, Contactless, Speaker, Tag }
+enum class HealthGlyph { Capsule, Camera, Contactless, Speaker, Tag, Mic }
 
 @Composable
 fun HealthGlyphIcon(
@@ -160,6 +160,39 @@ fun HealthGlyphIcon(
                 )
                 drawCircle(tint, radius = side * 0.055f, center = p(0.36f, 0.36f))
             }
+
+            HealthGlyph.Mic -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = p(0.38f, 0.12f),
+                    size = Size(side * 0.24f, side * 0.42f),
+                    cornerRadius = CornerRadius(side * 0.12f, side * 0.12f),
+                    style = line,
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = p(0.26f, 0.28f),
+                    size = Size(side * 0.48f, side * 0.46f),
+                    style = line,
+                )
+                drawLine(
+                    tint,
+                    p(0.5f, 0.74f),
+                    p(0.5f, 0.88f),
+                    strokeWidth = line.width,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    tint,
+                    p(0.34f, 0.88f),
+                    p(0.66f, 0.88f),
+                    strokeWidth = line.width,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
 }
@@ -201,6 +234,7 @@ fun HealthCard(
     contentPadding: PaddingValues = PaddingValues(ElderlySizes.CardPadding),
     onClick: (() -> Unit)? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
+    shadowElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(ElderlySizes.CardRadius)
@@ -218,7 +252,7 @@ fun HealthCard(
             shape = shape,
             color = color,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = shadowElevation,
             content = inner,
         )
     } else {
@@ -227,7 +261,7 @@ fun HealthCard(
             shape = shape,
             color = color,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = shadowElevation,
             content = inner,
         )
     }

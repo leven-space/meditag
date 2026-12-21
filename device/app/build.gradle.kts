@@ -40,12 +40,15 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
-    // 实时取景自动拍照：CameraX 预览 + 帧分析 + 拍照；ML Kit 中文 OCR 做端侧「拍得行不行」判定
+    // 视频引导采集：CameraX 预览 + 录像 + 帧分析（质量提示/自动补光）
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.video)
     implementation(libs.mlkit.text.recognition.chinese)
+    implementation(libs.androidx.exifinterface)
+    implementation(libs.okhttp)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }

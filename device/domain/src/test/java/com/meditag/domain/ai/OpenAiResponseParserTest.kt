@@ -41,4 +41,55 @@ class OpenAiResponseParserTest {
 
         assertEquals("Invalid API-key provided.", OpenAiResponseParser.extractErrorMessage(body))
     }
+
+    @Test
+    fun `falls back to reasoning content json for thinking models`() {
+        val body = """
+            {"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"","reasoning_content":"先看清包装…{\"name\":{\"value\":\"莲芝消炎滴丸\",\"confidence\":0.9}}"}}]}
+        """.trimIndent()
+
+        assertEquals(
+            "{\"name\":{\"value\":\"莲芝消炎滴丸\",\"confidence\":0.9}}",
+            OpenAiResponseParser.extractAssistantContent(body),
+        )
+    }
+
+    @Test
+    fun `falls back to choice text for legacy completions shape`() {
+        val body = """{"choices":[{"text":"{\"name\":{\"value\":\"阿莫西林\",\"confidence\":0.8}}"}]}"""
+
+        assertEquals(
+            "{\"name\":{\"value\":\"阿莫西林\",\"confidence\":0.8}}",
+            OpenAiResponseParser.extractAssistantContent(body),
+        )
+    }
+
+    @Test
+    fun `extracts stream delta content string or text parts`() {
+        val stringChunk = """{"choices":[{"delta":{"role":"assistant","content":"每天一次"}}]}"""
+        assertEquals("每天一次", OpenAiResponseParser.extractStreamDelta(stringChunk))
+
+        val partsChunk = """{"choices":[{"delta":{"content":[{"type":"text","text":"每次"},{"type":"text","text":"一片。"}]}}]}"""
+        assertEquals("每次一片。", OpenAiResponseParser.extractStreamDelta(partsChunk))
+    }
+
+    @Test
+    fun `stream delta ignores role only finish or invalid chunks`() {
+        assertNull(OpenAiResponseParser.extractStreamDelta("""{"choices":[{"delta":{"role":"assistant"}}]}"""))
+        assertNull(OpenAiResponseParser.extractStreamDelta("""{"choices":[{"delta":{},"finish_reason":"stop"}]}"""))
+        assertNull(OpenAiResponseParser.extractStreamDelta("not json"))
+        assertNull(OpenAiResponseParser.extractStreamDelta("""{"choices":[]}"""))
+    }
+
+    @Test
+    fun `diagnostics expose finish reason length and sanitize key like text`() {
+        val body = """{"choices":[{"finish_reason":"length","message":{"content":""}}],"error":"sk-abcdef123456"}"""
+
+        val diagnostics = OpenAiResponseParser.diagnostics(body)
+
+        assertEquals("length", diagnostics.finishReason)
+        assertEquals(0, diagnostics.contentLength)
+        assertEquals(false, diagnostics.preview.contains("sk-abcdef123456"))
+        assertEquals(true, diagnostics.preview.contains("sk-***"))
+    }
 }

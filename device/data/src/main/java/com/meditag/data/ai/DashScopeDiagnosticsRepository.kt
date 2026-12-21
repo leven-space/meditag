@@ -98,7 +98,7 @@ class DashScopeDiagnosticsRepository @Inject constructor(
         val model = settings.model.trim()
         if (!settings.isConfigured) return failure(model, "请先填写 AI 密钥（API Key）")
         val endpoint = settings.chatEndpoint() ?: return failure(model, "AI 接口地址不正确，请到设置里检查")
-        if (model.isEmpty()) return failure(model, "请先填写模型名称，例如 qwen3-vl-plus")
+        if (model.isEmpty()) return failure(model, "请先填写模型名称，例如 qwen4-max")
         val body = buildJsonObject {
             put("model", model)
             put(
@@ -112,7 +112,13 @@ class DashScopeDiagnosticsRepository @Inject constructor(
                     )
                 },
             )
-            put("max_tokens", TEST_MAX_TOKENS)
+            // Qwen4 思考模式下 max_tokens 含思维链：探测请求也要跟着开关走，否则必然被截断
+            val thinking = settings.enableThinking && settings.isDashScopeCompatible
+            if (settings.isDashScopeCompatible) {
+                put("enable_thinking", settings.enableThinking)
+                if (thinking && settings.isQwen4) put("thinking_budget", TEST_THINKING_BUDGET)
+            }
+            put("max_tokens", if (thinking) TEST_MAX_TOKENS_WITH_THINKING else TEST_MAX_TOKENS)
             put("temperature", 0)
             put("stream", false)
         }.toString()
@@ -210,6 +216,9 @@ class DashScopeDiagnosticsRepository @Inject constructor(
         const val TAG = "MeditagAi"
         const val TEST_PROMPT = "请回复 OK"
         const val TEST_MAX_TOKENS = 8
+        /** 思考模式探测：思维链 + "OK" 共用的额度。 */
+        const val TEST_MAX_TOKENS_WITH_THINKING = 8192
+        const val TEST_THINKING_BUDGET = 2048
         const val REPLY_PREVIEW_LENGTH = 40
         const val ERROR_DETAIL_LENGTH = 60
         const val MODEL_PAGE_SIZE = 100

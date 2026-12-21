@@ -11,16 +11,17 @@ class RecognitionPromptTest {
     private val today = LocalDate.of(2026, 12, 20)
 
     @Test
-    fun `v3 prompt requires per-field value and confidence json only`() {
+    fun `v5 prompt requires per-field value confidence and evidence frame json only`() {
         val prompt = RecognitionPrompt.build(today = today)
 
-        assertEquals("v3", RecognitionPrompt.VERSION)
+        assertEquals("v5", RecognitionPrompt.VERSION)
         assertTrue(prompt.contains("只输出一个 JSON 对象"))
-        assertTrue(prompt.contains("\"name\":{\"value\""))
-        assertTrue(prompt.contains("\"productionDate\":{\"value\""))
-        assertTrue(prompt.contains("\"expiryDate\":{\"value\""))
-        assertTrue(prompt.contains("\"traceCode\":{\"value\""))
-        assertTrue(prompt.contains("每个字段独立给出 value 与 confidence"))
+        assertTrue(prompt.contains("\"name\":{\"value\":\"药品通用名\",\"confidence\":0.0,\"frame\":1}"))
+        assertTrue(prompt.contains("\"productionDate\":{\"value\":\"YYYY-MM\",\"confidence\":0.0,\"frame\":1}"))
+        assertTrue(prompt.contains("\"expiryDate\":{\"value\":\"YYYY-MM\",\"confidence\":0.0,\"frame\":1}"))
+        assertTrue(prompt.contains("\"traceCode\":{\"value\":\"追溯码或条形码\",\"confidence\":0.0,\"frame\":1}"))
+        assertTrue(prompt.contains("每个字段独立给出 value、confidence 与 frame"))
+        assertTrue(prompt.contains("从 1 开始"))
     }
 
     @Test
@@ -54,6 +55,21 @@ class RecognitionPromptTest {
     }
 
     @Test
+    fun `video frames are labelled in time order with rotation explanation`() {
+        val prompt = RecognitionPrompt.build(
+            faces = listOf("正面停留（视频第 1.8 秒）", "旋转中（约 90°）（视频第 4.0 秒）", "背面停留（视频第 11.8 秒）"),
+            today = today,
+            fromVideo = true,
+        )
+
+        assertTrue(prompt.contains("【视频抽帧说明】"))
+        assertTrue(prompt.contains("360° 旋转引导视频"))
+        assertTrue(prompt.contains("【视频抽帧顺序】\n第1帧：正面停留（视频第 1.8 秒）"))
+        assertTrue(prompt.contains("第3帧：背面停留（视频第 11.8 秒）"))
+        assertFalse("视频模式不追加照片顺序段", prompt.contains("\n【照片顺序】"))
+    }
+
+    @Test
     fun `codes are listed once as trusted packaging data`() {
         val prompt = RecognitionPrompt.build(
             faces = listOf("正面"),
@@ -70,7 +86,8 @@ class RecognitionPromptTest {
         val prompt = RecognitionPrompt.build(codes = listOf("6901234567890"), today = today)
 
         assertTrue(prompt.contains("本次没有照片，只提供了下方包装码文本"))
+        assertTrue(prompt.contains("所有字段 frame 一律填 null"))
         assertTrue(prompt.contains("traceCode 必须原样填回该包装码"))
-        assertFalse(prompt.contains("【照片顺序】"))
+        assertFalse("纯码模式不追加照片顺序段", prompt.contains("\n【照片顺序】"))
     }
 }

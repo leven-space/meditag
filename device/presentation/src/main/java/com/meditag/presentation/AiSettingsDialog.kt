@@ -260,7 +260,7 @@ private fun ConfigColumn(
             label = "模型",
             value = state.model,
             onValueChange = viewModel::onModelChange,
-            placeholder = "qwen3-vl-plus",
+            placeholder = "qwen4-max",
             onFocus = { onFieldFocused(SettingsField.MODEL) },
         )
         Row(
@@ -282,7 +282,7 @@ private fun ConfigColumn(
                 label = "最大输出",
                 value = state.maxTokens,
                 onValueChange = viewModel::onMaxTokensChange,
-                placeholder = "1200",
+                placeholder = "32768",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1.25f),
                 onFocus = { onFieldFocused(SettingsField.MAX_TOKENS) },
@@ -377,11 +377,16 @@ private fun ModelPanel(
         ) {
             Text(
                 text = "模型与连通性",
-                fontSize = 26.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
+            )
+            // 深度思考开关放在面板头部：一屏可见、不额外占高度，也不挤模型列表
+            SmallPillButton(
+                text = if (state.enableThinking) "思考：开" else "思考：关",
+                onClick = { viewModel.onThinkingToggle(!state.enableThinking) },
             )
             SmallPillButton(
                 text = if (state.loadingModels) "获取中…" else "获取模型",

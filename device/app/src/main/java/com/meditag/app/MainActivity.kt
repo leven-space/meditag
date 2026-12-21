@@ -18,7 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meditag.app.camera.AutoCaptureViewfinder
+import com.meditag.app.camera.BarcodeScanViewfinder
+import com.meditag.app.camera.GalleryPhotoImporter
 import com.meditag.data.nfc.NfcTagWriter
+import com.meditag.data.scan.BarcodeScanner
+import com.meditag.domain.model.MedicineFace
 import com.meditag.presentation.AiSettingsDialog
 import com.meditag.presentation.AiSettingsViewModel
 import com.meditag.presentation.EntryScreen
@@ -28,6 +32,7 @@ import com.meditag.presentation.RecognitionScreen
 import com.meditag.presentation.RecognitionViewModel
 import com.meditag.presentation.theme.ElderlyTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * 设备端单机模式入口（不依赖后台，无需配对）：
@@ -43,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private val recognitionViewModel: RecognitionViewModel by viewModels()
     private val aiSettingsViewModel: AiSettingsViewModel by viewModels()
     private val tagWriter = NfcTagWriter()
+
+    @Inject lateinit var barcodeScanner: BarcodeScanner
 
     private var nfcAdapter: NfcAdapter? = null
     private var pendingIntent: PendingIntent? = null
@@ -159,7 +166,35 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.HOME
                 },
                 viewfinder = { modifier, state, viewModel ->
-                    AutoCaptureViewfinder(modifier = modifier, state = state, viewModel = viewModel)
+                    AutoCaptureViewfinder(
+                        modifier = modifier,
+                        state = state,
+                        viewModel = viewModel,
+                        showTorchButton = state.captureMode,
+                    )
+                },
+                onImportPhotos = { uris ->
+                    val photos = uris.mapNotNull { uri -> GalleryPhotoImporter.import(this, uri) }
+                        .take(EntryViewModel.MAX_CAPTURE_IMAGES)
+                        .mapIndexed { index, photo ->
+                            EntryViewModel.CapturedPhoto(
+                                face = MedicineFace.entries[index],
+                                bytes = photo.jpeg,
+                            )
+                        }
+                    if (photos.isEmpty()) {
+                        entryViewModel.onPhotosImportFailed()
+                    } else {
+                        entryViewModel.onPhotosImported(photos)
+                    }
+                },
+                scanViewfinder = { modifier, onFound, onUnavailable ->
+                    BarcodeScanViewfinder(
+                        scanner = barcodeScanner,
+                        onCodeFound = onFound,
+                        onUnavailable = onUnavailable,
+                        modifier = modifier,
+                    )
                 },
             )
             Screen.RECOGNITION -> RecognitionScreen(

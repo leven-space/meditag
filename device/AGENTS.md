@@ -7,10 +7,10 @@
 app → presentation → domain ← data → app
 domain：纯 Kotlin，绝不依赖 Android / 框架
 ```
-- `domain/`：模型 + UseCase（`CalculateExpiryStatus`、`RecognizeMedicine`、`ReadTaggedMedicine`）+ 纯逻辑（`ai/RecognitionPrompt` 提示词 v3、响应解析、`nfc/NfcMedicinePayload` 标签载荷、`config/AiSettings` 规范化），纯 JVM 可单测。
+- `domain/`：模型 + UseCase（`CalculateExpiryStatus`、`RecognizeMedicine`、`ReadTaggedMedicine`）+ 纯逻辑（`ai/RecognitionPrompt` 提示词 v5（视频抽帧 + 字段证据帧）、响应解析、`nfc/NfcMedicinePayload` 标签载荷、`config/AiSettings` 规范化），纯 JVM 可单测。
 - `data/`：设备端单机实现——直连 OpenAI 兼容多模态模型（`DirectAiRecognitionRepository`）、ZXing 照片条码解码、加密 AI 配置（`AiSettingsStore`）、本地药品档案（JSON 文件）、NFC 读写（`NfcTagWriter`）。云端 Retrofit 实现保留但默认不装配。
-- `presentation/`：Compose 适老化主题 + ViewModel（UDF + 不可变 State）。
-- `app/`：MainActivity + Manifest + 导航装配 + 系统 TTS。
+- `presentation/`：Compose 适老化主题 + ViewModel（UDF + 不可变 State）；结果页语音问答通过 `speech/SpeechInput`（流式 ASR 端口）、`speech/StreamingSpeechSynthesizer`（流式 TTS 端口）与 `MedicineQaRepository`（问答端口，带 `onDelta` 流式回调）解耦。
+- `app/`：MainActivity + Manifest + 导航装配 + 系统 TTS 兜底 + DashScope 实时 ASR/TTS（`DashScopeSpeechRecognizer` / `DashScopeSpeechSynthesizer`，OkHttp WebSocket + AudioRecord/AudioTrack）。
 
 ## 铁律
 - **当前阶段：单机模式（不依赖后台）**，详见 `docs/设备端单机模式_直连AI与NFC.md`。

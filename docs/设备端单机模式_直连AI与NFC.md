@@ -3,6 +3,7 @@
 > 日期：2026-12-20 · 状态：已实现（设备端） · 范围：`device/` 全部模块
 > 关联：`AGENTS.md`（根级规范）· `device/AGENTS.md`（设备侧约定）· `docs/智能药盒_产品规划文档.md`（v3.5 三层模型）
 > 说明：本阶段**不连接后台**（`server/` / 网页看板不参与设备端运行）。后台与云端代理代码保留在仓库中，但设备端默认装配切到单机实现。
+> 2026-12-21 更新：录入采集已从「六面自动拍照」改为「360° 视频引导录制 + 抽帧识别」，识别成功后自动进入「识别结果」页（关键信息加粗、逐字段 AI 标注来源关键帧、语音播报，并支持系统 ASR + 直连大模型 + 系统 TTS 的药品知识语音问答），提示词升至 `v5`；详见 `docs/设备端_视频引导采集与识别.md`。本文件其余单机架构、NFC 与存储说明仍适用（存储已升级 v2，见 `docs/设备端_存储方案设计.md`）。
 
 ---
 
@@ -58,7 +59,7 @@
 |------|--------|------|
 | `apiKey` | 空（未配置） | 必填；存 `EncryptedSharedPreferences`（Android Keystore 主密钥 AES-256-GCM），界面以密码掩码显示，不写日志、不进仓库 |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容接口前缀；保存时规范化（`http(s)://`、去尾斜杠、禁止查询/片段）；也允许直接填完整的 `.../chat/completions` |
-| `model` | `qwen3-vl-plus` | 任意支持图像输入与 `response_format=json_object` 的 OpenAI 兼容模型 |
+| `model` | `qwen4-max` | 任意支持图像输入与 `response_format=json_object` 的 OpenAI 兼容模型 |
 
 `AiSettings.chatEndpoint()` = `baseUrl` 不以 `/chat/completions` 结尾时补 `/chat/completions`。领域层规范化规则由 `AiSettingsTest` 守门。
 
@@ -89,7 +90,7 @@ Content-Type: application/json
 
 - 超时：connect 15s / write 30s / read 60s / call 90s（`@Named("llm") OkHttpClient`）。
 - 取消：使用可取消的协程挂起（`call.cancel()` 随协程取消）。
-- 图片不落盘、不上传第三方存储，仅 base64 内联到当次请求。
+- 识别请求期间图片不落盘、不上传第三方存储，仅 base64 内联到当次请求；**用户确认入库后**，最近一次识别照片（拍照/相册）会与药品档案关联落本机私有目录（见 §5 与 `docs/设备端_存储方案设计.md`）。
 
 ### 3.3 错误语义（统一抛 `AiRecognitionException`，界面大字 + 语音提示）
 
@@ -134,20 +135,26 @@ Content-Type: application/json
 
 **端侧条码协同**：上传照片时先在本机用 ZXing 从各张照片解码一维/二维码（CODE_128、EAN-13/8、UPC-A、QR、DataMatrix、CODE_39、ITF），把命中的码作为「可信包装码数据」附在提示词里；识别结果若模型未给出 `traceCode`，用端侧解码值补全（优先端侧精确值）。
 
-**条码识别入口**：录入页「条码 / 追溯码识别」按钮 → 弹出输入框粘贴/输入包装码 → 调 `RecognizeMedicine.recognizeByCode`（无照片，走提示词条码模式）。
+**条码识别入口**：录入页「扫码」→ 拍照取码或手动输入包装码 → `LookupDrugByCode`（端侧解析 GS1 码内日期 + 实时查药品信息/说明书要点 → 候选预填 + 说明书面板）。
+> 2026-12-21 修订：早期实现把纯码文本交给「字段抽取」提示词，码里不含药名，模型按规则只能返回全空，界面却播「信息已经填好」。
+> 现改为「码内确定性字段 + 药品信息查询」一条链路；查不出药名时明确提示补填/拍照识别，不再假报成功。详见 `docs/设备端_扫码预填·补光灯·药品说明书查询.md`。
 
 ---
 
-## 5. 本地药品档案（替代后台入库与 resolve）
+## 5. 本地药品档案与识别照片（替代后台入库与 resolve）
 
-- 存储：`filesDir/meditag/medicines.json`（临时文件写入后原子重命名，`Mutex` 串行化读写）。
-- 结构：`version=1`，`records[]` 字段：`id`（药品 UUID）、`packId`（实物板 UUID）、`name`、`spec`、`producer`、`productionDate`、`expiryDate`、`traceCode`、`nfcUid`、`source`（`ai_candidate`/`manual`）、`createdAtEpochMs`。
+> 完整存储方案（目录、schema v2、写入事务、容量策略、服务端预留）见 `docs/设备端_存储方案设计.md`。
+
+- 索引：`filesDir/meditag/medicines.json`（临时文件写入后原子重命名，`Mutex` 串行化读写）。
+- 照片：`filesDir/meditag/media/medicines/<medicineId>/<face>_<photoId>.jpg`，与索引里的 `photos[]` 元数据关联（相对路径、大小、SHA-256、面标识、创建时间）；只存确认入库时关联的最近一次识别照片，AI 请求期间的临时图仍不落盘。
+- 结构：`version=2`（读取兼容 v1，无 `photos` 按空列表处理），`records[]` 字段：`id`（药品 UUID）、`packId`（实物板 UUID）、`name`、`spec`、`producer`、`productionDate`、`expiryDate`、`traceCode`、`nfcUid`、`source`（`ai_candidate`/`manual`）、`createdAtEpochMs`、`photos[]`。
 - 仓储实现 `MedicineRepository`：
-  - `register(medicine)` → 生成 `packId` 并落本地档案，返回 `RegisteredMedicine(medicine, packId)`；
-  - `bindTag(uid, packId)` → 按 `packId` 找到记录写入 `nfcUid`（同一 UID 只保留最后一次绑定）；
+  - `register(medicine, photos)` → 生成 `packId`、写照片与索引并回滚失败、返回带 `photos` 元数据的 `RegisteredMedicine`；
+  - `bindTag(uid, packId)` → 按 `packId` 找到记录写入 `nfcUid`（同一 UID 只保留最后一次绑定），不动照片；
   - `resolveByTagUid(uid)` → 按 UID 查本地档案，未找到返回 null。
-- 读写失败统一抛 `MedicineRepositoryException("本机存储读写失败，请重试")`。
+- 读写失败统一抛 `MedicineRepositoryException("本机保存失败，请检查存储空间后重试")` 等可读文案。
 - 领域规则不变：AI 候选**只预填不落库**，必须点「确认入库」；`ConfirmCandidate` 现在同时保留 `traceCode`。
+- 3D 药盒效果图展示已于 2026-12-21 移除（见 `docs/设备端_拍照扫码自动对焦与3D效果图.md` 顶部说明）；识别照片保留用于入库关联存储。
 
 ---
 

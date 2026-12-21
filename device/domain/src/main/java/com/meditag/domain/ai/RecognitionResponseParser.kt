@@ -13,11 +13,12 @@ import java.util.Locale
 class RecognitionParseException(message: String) : RuntimeException(message)
 
 /**
- * 提示词 v3 响应解析（纯 JVM，可单测）。
+ * 提示词 v5 响应解析（纯 JVM，可单测）。
  *
  * 容错但不放水：
- * - 支持 `{"name":{"value":"...","confidence":0.9}}`；字段写成纯字符串按 confidence=0 处理（等于不预填）；
+ * - 支持 `{"name":{"value":"...","confidence":0.9,"frame":1}}`；字段写成纯字符串按 confidence=0 处理（等于不预填）；
  * - 置信度缺失或不在 [0,1] 一律按 0 处理（不做百分比换算，避免把 95 当 100%）；
+ * - 证据帧 frame 只接受 1..6 的整数（数字或数字字符串），缺失/越界一律 null（不猜来源）；
  * - 日期兼容 2027-03 / 2027/3 / 2027年3月 / 2027-03-15，统一输出 YYYY-MM；非法日期整字段丢弃；
  * - 超长文本、超长或过短的追溯码整字段丢弃。
  */
@@ -26,6 +27,9 @@ object RecognitionResponseParser {
     private const val MAX_TEXT_LENGTH = 120
     private const val MAX_CODE_LENGTH = 64
     private const val MIN_CODE_LENGTH = 4
+
+    /** 单次识别最多 6 帧画面（与 VideoCapturePlan.MAX_FRAMES 一致），证据帧越界视为无效。 */
+    private const val MAX_FRAME_INDEX = 6
 
     private val DATE_PATTERN = Regex(
         """^(\d{4})\s*[-/.年]\s*(\d{1,2})(?:\s*[-/.月]\s*(\d{1,2})\s*日?)?\s*月?$""",
@@ -47,6 +51,10 @@ object RecognitionResponseParser {
             expiryDateConfidence = expiryDate?.confidence ?: 0f,
             traceCode = traceCode?.value,
             traceCodeConfidence = traceCode?.confidence ?: 0f,
+            nameFrame = name?.frame,
+            productionDateFrame = productionDate?.frame,
+            expiryDateFrame = expiryDate?.frame,
+            traceCodeFrame = traceCode?.frame,
         )
     }
 
@@ -89,20 +97,20 @@ object RecognitionResponseParser {
         val value = field.value ?: return null
         val normalized = value.replace(WHITESPACE, " ").trim()
         if (normalized.isEmpty() || normalized.length > maxLength) return null
-        return Field(normalized, field.confidence)
+        return field.copy(value = normalized)
     }
 
     private fun readDateField(root: JsonObject, key: String): Field? {
         val field = readField(root, key) ?: return null
         val normalized = normalizeDate(field.value ?: return null) ?: return null
-        return Field(normalized, field.confidence)
+        return field.copy(value = normalized)
     }
 
     private fun readCodeField(root: JsonObject, key: String): Field? {
         val field = readField(root, key) ?: return null
         val normalized = field.value?.filterNot { it.isWhitespace() } ?: return null
         if (normalized.length < MIN_CODE_LENGTH || normalized.length > MAX_CODE_LENGTH) return null
-        return Field(normalized, field.confidence)
+        return field.copy(value = normalized)
     }
 
     private fun readField(root: JsonObject, key: String): Field? {
@@ -112,7 +120,7 @@ object RecognitionResponseParser {
             is JsonPrimitive -> {
                 if (element.isString || element.doubleOrNull != null) {
                     val value = element.content.trim().ifEmpty { null }
-                    Field(value, 0f)
+                    Field(value, 0f, null)
                 } else {
                     null
                 }
@@ -125,7 +133,7 @@ object RecognitionResponseParser {
                     valueElement is JsonPrimitive -> valueElement.content.trim().ifEmpty { null }
                     else -> null
                 }
-                Field(value, parseConfidence(element["confidence"]))
+                Field(value, parseConfidence(element["confidence"]), parseFrame(element["frame"]))
             }
 
             else -> null
@@ -141,5 +149,15 @@ object RecognitionResponseParser {
         return value.toFloat()
     }
 
-    private data class Field(val value: String?, val confidence: Float)
+    /** 证据画面序号：只接受 1..6 的整数（容忍 1.0 或 "1"），其余一律 null。 */
+    private fun parseFrame(element: JsonElement?): Int? {
+        val primitive = element as? JsonPrimitive ?: return null
+        if (primitive is JsonNull) return null
+        val value = primitive.doubleOrNull ?: primitive.content.trim().toDoubleOrNull() ?: return null
+        if (!value.isFinite() || value != value.toInt().toDouble()) return null
+        val index = value.toInt()
+        return index.takeIf { it in 1..MAX_FRAME_INDEX }
+    }
+
+    private data class Field(val value: String?, val confidence: Float, val frame: Int?)
 }

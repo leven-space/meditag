@@ -2,6 +2,7 @@ package com.meditag.domain.usecase
 
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.repository.MedicineRepositoryException
@@ -33,8 +34,10 @@ class GetMedicineForRecognitionTest {
             return result.getOrThrow()
         }
 
-        override suspend fun register(medicine: Medicine): RegisteredMedicine =
-            RegisteredMedicine(medicine, "pack-1")
+        override suspend fun register(
+            medicine: Medicine,
+            photos: List<MedicinePhoto>,
+        ): RegisteredMedicine = RegisteredMedicine(medicine, "pack-1")
 
         override suspend fun bindTag(uid: String, packId: String) = Unit
     }

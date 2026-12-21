@@ -72,22 +72,22 @@ class AiSettingsTest {
     }
 
     @Test
-    fun `defaults use deterministic temperature zero and 1200 max tokens`() {
+    fun `defaults use deterministic temperature zero and 32768 max tokens`() {
         val settings = AiSettings()
 
         assertEquals(0f, settings.temperature, 0.0001f)
-        assertEquals(1200, settings.maxTokens)
+        assertEquals(32768, settings.maxTokens)
     }
 
     @Test
     fun `trimmed sanitizes out of range generation parameters`() {
         val tooHot = AiSettings(temperature = 9f, maxTokens = 0).trimmed()
         assertEquals(0f, tooHot.temperature, 0.0001f)
-        assertEquals(1200, tooHot.maxTokens)
+        assertEquals(32768, tooHot.maxTokens)
 
         val negative = AiSettings(temperature = -1f, maxTokens = 999_999).trimmed()
         assertEquals(0f, negative.temperature, 0.0001f)
-        assertEquals(1200, negative.maxTokens)
+        assertEquals(32768, negative.maxTokens)
 
         val nan = AiSettings(temperature = Float.NaN).trimmed()
         assertEquals(0f, nan.temperature, 0.0001f)
@@ -95,6 +95,36 @@ class AiSettingsTest {
         val custom = AiSettings(temperature = 0.7f, maxTokens = 4096).trimmed()
         assertEquals(0.7f, custom.temperature, 0.0001f)
         assertEquals(4096, custom.maxTokens)
+    }
+
+    @Test
+    fun `qwen4 default enables thinking and flags qwen4 models`() {
+        val settings = AiSettings()
+
+        assertEquals("qwen4-max", settings.model)
+        assertEquals(true, settings.enableThinking)
+        assertEquals(true, settings.isQwen4)
+        assertEquals(32768, settings.maxTokens)
+        assertEquals(false, AiSettings(model = "qwen3-vl-plus").isQwen4)
+        assertEquals(true, setOf("qwen-vl-max", "qwen3-vl-plus", "qwen-vl-plus")
+            .all { it in AiSettings.LEGACY_DEFAULT_MODELS })
+    }
+
+    @Test
+    fun `trimmed preserves thinking switch`() {
+        assertEquals(false, AiSettings(enableThinking = false).trimmed().enableThinking)
+        assertEquals(true, AiSettings(enableThinking = true).trimmed().enableThinking)
+    }
+
+    @Test
+    fun `dashscope compatible flag only applies to compatible mode endpoints`() {
+        assertTrue(AiSettings().isDashScopeCompatible)
+        assertTrue(
+            AiSettings(baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+                .isDashScopeCompatible,
+        )
+        assertFalse(AiSettings(baseUrl = "https://a.example/v1").isDashScopeCompatible)
+        assertFalse(AiSettings(baseUrl = "not a url").isDashScopeCompatible)
     }
 
     @Test
@@ -135,5 +165,21 @@ class AiSettingsTest {
         assertNull(settings.dashScopeModelsEndpoint())
         assertEquals("https://api.example.com/v1/models", settings.openAiModelsEndpoint())
         assertNull(AiSettings(baseUrl = "not-a-url").openAiModelsEndpoint())
+    }
+
+    @Test
+    fun `dashscope websocket host is derived from base url host`() {
+        assertEquals("dashscope.aliyuncs.com", AiSettings().dashScopeHost())
+        assertEquals(
+            "llm-abc123.cn-beijing.maas.aliyuncs.com",
+            AiSettings(baseUrl = "https://llm-abc123.cn-beijing.maas.aliyuncs.com/compatible-mode/v1")
+                .dashScopeHost(),
+        )
+        assertEquals(
+            "dashscope.aliyuncs.com",
+            AiSettings(baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+                .dashScopeHost(),
+        )
+        assertNull(AiSettings(baseUrl = "not-a-url").dashScopeHost())
     }
 }

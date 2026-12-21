@@ -2,12 +2,17 @@ package com.meditag.app.di
 
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DeviceAuthRepository
+import com.meditag.domain.repository.DrugInfoRepository
+import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
+import com.meditag.domain.usecase.AskMedicineQuestion
 import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.BuildMedicineAnnouncement
 import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
 import com.meditag.domain.usecase.GetMedicineForRecognition
+import com.meditag.domain.usecase.LookupDrugByCode
+import com.meditag.domain.usecase.LookupDrugInstruction
 import com.meditag.domain.usecase.PairDevice
 import com.meditag.domain.usecase.ReadTaggedMedicine
 import com.meditag.domain.usecase.RecognizeMedicine
@@ -64,6 +69,21 @@ object UseCaseModule {
     @ViewModelScoped
     fun provideRecognizeMedicine(repository: AiRecognitionRepository): RecognizeMedicine =
         RecognizeMedicine(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideLookupDrugInstruction(repository: DrugInfoRepository): LookupDrugInstruction =
+        LookupDrugInstruction(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideLookupDrugByCode(repository: DrugInfoRepository): LookupDrugByCode =
+        LookupDrugByCode(repository)
+
+    @Provides
+    @ViewModelScoped
+    fun provideAskMedicineQuestion(repository: MedicineQaRepository): AskMedicineQuestion =
+        AskMedicineQuestion(repository)
 
     @Provides
     @ViewModelScoped

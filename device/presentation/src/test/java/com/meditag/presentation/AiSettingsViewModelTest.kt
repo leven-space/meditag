@@ -54,12 +54,28 @@ class AiSettingsViewModelTest {
     }
 
     @Test
-    fun `default draft params are zero temperature and 1200 tokens`() {
+    fun `thinking toggle defaults on and persists on save`() {
+        val repository = FakeRepository(
+            AiSettings(apiKey = "sk-1", baseUrl = "https://a.example/v1", model = "qwen4-max"),
+        )
+        val viewModel = AiSettingsViewModel(repository, FakeDiagnostics())
+
+        assertEquals(true, viewModel.uiState.value.enableThinking)
+        viewModel.open()
+        viewModel.onThinkingToggle(false)
+        assertEquals(false, viewModel.uiState.value.enableThinking)
+        viewModel.save()
+
+        assertEquals(false, repository.saved!!.enableThinking)
+    }
+
+    @Test
+    fun `default draft params are zero temperature and 32768 tokens`() {
         val viewModel = AiSettingsViewModel(FakeRepository(), diagnostics)
         viewModel.open()
 
         assertEquals("0", viewModel.uiState.value.temperature)
-        assertEquals("1200", viewModel.uiState.value.maxTokens)
+        assertEquals("32768", viewModel.uiState.value.maxTokens)
     }
 
     @Test
@@ -123,7 +139,7 @@ class AiSettingsViewModelTest {
 
         viewModel.save()
 
-        assertEquals("请填写模型名称，例如 qwen3-vl-plus", viewModel.uiState.value.error)
+        assertEquals("请填写模型名称，例如 qwen4-max", viewModel.uiState.value.error)
         assertEquals(0, repository.saveCalls)
     }
 
@@ -147,11 +163,11 @@ class AiSettingsViewModelTest {
         viewModel.onTemperatureChange("0.3")
         viewModel.onMaxTokensChange("0")
         viewModel.save()
-        assertTrue(viewModel.uiState.value.error.orEmpty().contains("最大输出需为 1 到 32768"))
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("最大输出需为 1 到 262144"))
 
         viewModel.onMaxTokensChange("999999")
         viewModel.save()
-        assertTrue(viewModel.uiState.value.error.orEmpty().contains("最大输出需为 1 到 32768"))
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("最大输出需为 1 到 262144"))
 
         assertEquals(0, repository.saveCalls)
     }

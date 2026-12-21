@@ -20,26 +20,37 @@ class RecognizeMedicine(
     suspend fun recognizeByCode(code: String): MedicineCandidate =
         filter(repository.recognizeByCode(code))
 
-    /** 只保留置信度达标的字段；低置信度一律置空（含模型读出的追溯码）。 */
-    private fun filter(candidate: MedicineCandidate): MedicineCandidate = MedicineCandidate(
-        name = candidate.name.takeIf {
+    /** 只保留置信度达标的字段；低置信度一律置空（含模型读出的追溯码与证据帧）。 */
+    private fun filter(candidate: MedicineCandidate): MedicineCandidate {
+        val name = candidate.name.takeIf {
             !it.isNullOrBlank() && candidate.nameConfidence >= minConfidence
-        },
-        nameConfidence = candidate.nameConfidence,
-        productionDate = candidate.productionDate.takeIf {
+        }
+        val productionDate = candidate.productionDate.takeIf {
             !it.isNullOrBlank() && candidate.productionDateConfidence >= minConfidence
-        },
-        productionDateConfidence = candidate.productionDateConfidence,
-        expiryDate = candidate.expiryDate.takeIf {
+        }
+        val expiryDate = candidate.expiryDate.takeIf {
             !it.isNullOrBlank() && candidate.expiryDateConfidence >= minConfidence
-        },
-        expiryDateConfidence = candidate.expiryDateConfidence,
-        traceCode = candidate.traceCode.takeIf {
+        }
+        val traceCode = candidate.traceCode.takeIf {
             !it.isNullOrBlank() && candidate.traceCodeConfidence >= minConfidence
-        },
-        traceCodeConfidence = candidate.traceCodeConfidence,
-        nfcUid = candidate.nfcUid,
-    )
+        }
+        return MedicineCandidate(
+            name = name,
+            nameConfidence = candidate.nameConfidence,
+            productionDate = productionDate,
+            productionDateConfidence = candidate.productionDateConfidence,
+            expiryDate = expiryDate,
+            expiryDateConfidence = candidate.expiryDateConfidence,
+            traceCode = traceCode,
+            traceCodeConfidence = candidate.traceCodeConfidence,
+            nfcUid = candidate.nfcUid,
+            // 字段被丢弃时一并清掉证据帧，避免结果页给「未识别」字段标注来源
+            nameFrame = candidate.nameFrame.takeIf { name != null },
+            productionDateFrame = candidate.productionDateFrame.takeIf { productionDate != null },
+            expiryDateFrame = candidate.expiryDateFrame.takeIf { expiryDate != null },
+            traceCodeFrame = candidate.traceCodeFrame.takeIf { traceCode != null },
+        )
+    }
 
     private companion object {
         const val DEFAULT_MIN_CONFIDENCE = 0.5f

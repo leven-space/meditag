@@ -1,9 +1,13 @@
 package com.meditag.data.di
 
+import android.content.Context
 import com.meditag.data.ai.AiSettingsStore
 import com.meditag.data.ai.DashScopeDiagnosticsRepository
 import com.meditag.data.auth.StandaloneDeviceAuthRepository
+import com.meditag.data.local.LocalMedicineStore
 import com.meditag.data.repository.DirectAiRecognitionRepository
+import com.meditag.data.repository.DirectDrugInfoRepository
+import com.meditag.data.repository.DirectMedicineQaRepository
 import com.meditag.data.repository.LocalMedicineRepository
 import com.meditag.data.scan.BarcodeScanner
 import com.meditag.data.scan.ZxingBarcodeScanner
@@ -11,12 +15,16 @@ import com.meditag.domain.repository.AiDiagnosticsRepository
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.AiSettingsRepository
 import com.meditag.domain.repository.DeviceAuthRepository
+import com.meditag.domain.repository.DrugInfoRepository
+import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Named
 import javax.inject.Singleton
@@ -52,6 +60,12 @@ object StandaloneModule {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** 本地档案根目录固定为 filesDir/meditag；store 以纯 JVM File 构造，便于单测。 */
+    @Provides
+    @Singleton
+    fun provideLocalMedicineStore(@ApplicationContext context: Context): LocalMedicineStore =
+        LocalMedicineStore(File(context.filesDir, "meditag"))
+
     @Provides
     @Singleton
     fun provideMedicineRepository(impl: LocalMedicineRepository): MedicineRepository = impl
@@ -75,4 +89,14 @@ object StandaloneModule {
     @Provides
     @Singleton
     fun provideAiDiagnosticsRepository(impl: DashScopeDiagnosticsRepository): AiDiagnosticsRepository = impl
+
+    /** 药品说明书要点：设备直连大模型实时整理（非官方说明书），与识别共用配置和网络通道。 */
+    @Provides
+    @Singleton
+    fun provideDrugInfoRepository(impl: DirectDrugInfoRepository): DrugInfoRepository = impl
+
+    /** 结果页药品知识问答：设备直连大模型纯文本多轮对话，与识别共用配置和网络通道。 */
+    @Provides
+    @Singleton
+    fun provideMedicineQaRepository(impl: DirectMedicineQaRepository): MedicineQaRepository = impl
 }

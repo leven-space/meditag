@@ -34,6 +34,42 @@ object RoiGeometry {
         else -> PixelPoint(x = displayX, y = displayY)
     }
 
+    /**
+     * 把「预览视口归一化矩形（left/top/right/bottom ∈ 0..1，相对 PreviewView 可见区域）」
+     * 映射到显示方向传感器画面的像素矩形。
+     *
+     * PreviewView 使用 FILL_CENTER 时，相机会按视口宽高比裁掉超出部分：
+     * 视口比画面更宽 → 上下裁切；视口比画面更窄 → 左右裁切。屏幕引导框按视口比例绘制，
+     * 因此 ROI 必须先还原可见区域在完整显示画面中的位置，否则全屏取景框会与分析区域错位。
+     */
+    fun viewportRectToDisplayRect(
+        displayWidth: Int,
+        displayHeight: Int,
+        viewportAspect: Float,
+        left: Float,
+        right: Float,
+        top: Float,
+        bottom: Float,
+    ): IntArray {
+        if (displayWidth <= 0 || displayHeight <= 0) return intArrayOf(0, 0, 1, 1)
+        val aspect = if (viewportAspect.isFinite() && viewportAspect > 0f) {
+            viewportAspect
+        } else {
+            displayWidth.toFloat() / displayHeight
+        }
+        // 把视口归一化为 aspect × 1，按 FILL_CENTER 的较大缩放比计算实际可见画面
+        val scale = maxOf(aspect / displayWidth, 1f / displayHeight)
+        val visibleWidth = aspect / scale
+        val visibleHeight = 1f / scale
+        val offsetX = (displayWidth - visibleWidth) / 2f
+        val offsetY = (displayHeight - visibleHeight) / 2f
+        val x0 = (offsetX + left * visibleWidth).toInt().coerceIn(0, displayWidth - 1)
+        val x1 = (offsetX + right * visibleWidth).toInt().coerceIn(x0 + 1, displayWidth)
+        val y0 = (offsetY + top * visibleHeight).toInt().coerceIn(0, displayHeight - 1)
+        val y1 = (offsetY + bottom * visibleHeight).toInt().coerceIn(y0 + 1, displayHeight)
+        return intArrayOf(x0, y0, x1, y1)
+    }
+
     /** 取景框在显示坐标系下的矩形（默认与 Rim 的引导框对齐：居中偏上）。 */
     fun roiRect(
         displayWidth: Int,

@@ -13,6 +13,8 @@ data class Medicine(
     val source: String = "manual",
     /** 追溯码/条码：来自端侧扫码或确认后的 AI 候选，用于写入自包含 NFC 标签。 */
     val traceCode: String? = null,
+    /** 入库时关联保存的识别照片元数据（设备端相对路径；老档案默认空列表）。 */
+    val photos: List<MedicinePhotoRef> = emptyList(),
 )
 
 enum class ExpiryStatus { VALID, EXPIRING, EXPIRED, UNKNOWN }

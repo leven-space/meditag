@@ -15,11 +15,23 @@ data class AiSettings(
     val model: String = DEFAULT_MODEL,
     /** 采样温度：抽取任务默认 0（最稳定），允许 0.0–2.0。 */
     val temperature: Float = DEFAULT_TEMPERATURE,
-    /** 最大输出 tokens：默认 1200，允许 1–32768。 */
+    /** 最大输出 tokens：Qwen4 起该值限制「思维链 + 最终回答」总量，默认 32768，允许 1–262144。 */
     val maxTokens: Int = DEFAULT_MAX_TOKENS,
+    /** 是否开启深度思考（qwen4-max 默认开启）；关闭时直接出结构化结果。 */
+    val enableThinking: Boolean = DEFAULT_ENABLE_THINKING,
 ) {
     /** 是否已填写密钥；未配置时识别入口给出明确提示。 */
     val isConfigured: Boolean get() = apiKey.isNotBlank()
+
+    /** 是否 qwen4 系列（支持 `thinking_budget` / 1M 上下文 / 256K 思考模式输出）。 */
+    val isQwen4: Boolean get() = model.trim().startsWith("qwen4", ignoreCase = true)
+
+    /** 是否走百炼 OpenAI 兼容端点（决定要不要发 `enable_thinking` 这类非标准参数）。 */
+    val isDashScopeCompatible: Boolean
+        get() = normalizeBaseUrl(baseUrl)?.let { base ->
+            base.endsWith(COMPATIBLE_SUFFIX) ||
+                (base.endsWith(CHAT_SUFFIX) && base.removeSuffix(CHAT_SUFFIX).endsWith(COMPATIBLE_SUFFIX))
+        } ?: false
 
     /**
      * 解析出实际的 chat/completions 地址：
@@ -58,6 +70,15 @@ data class AiSettings(
         return "$root/models"
     }
 
+    /**
+     * 推导 DashScope WebSocket 服务 Host（默认 `dashscope.aliyuncs.com`，也兼容业务空间专属域名）：
+     * 从已配置的 [baseUrl] 取 host，非法地址返回 null。
+     */
+    fun dashScopeHost(): String? {
+        val base = normalizeBaseUrl(baseUrl) ?: return null
+        return runCatching { URI(base).host?.takeIf { it.isNotBlank() } }.getOrNull()
+    }
+
     /** 去掉首尾空白并收敛参数范围的副本；保存前用 [normalizeBaseUrl] 校验地址。 */
     fun trimmed(): AiSettings = copy(
         apiKey = apiKey.trim(),
@@ -65,20 +86,31 @@ data class AiSettings(
         model = model.trim(),
         temperature = sanitizeTemperature(temperature),
         maxTokens = sanitizeMaxTokens(maxTokens),
+        enableThinking = enableThinking,
     )
 
     companion object {
         const val DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        /** 默认模型：2026-12 百炼模型目录中确认可用且支持图像输入的多模态模型（真机实测连通 430ms）。 */
-        const val DEFAULT_MODEL = "qwen3-vl-plus"
-        /** 早期默认模型（当前百炼目录已下线，会在渲染后返回 404）；读取历史配置时自动迁移到新默认。 */
+        /**
+         * 默认模型 qwen4-max：新一代旗舰多模态（文本/图片/视频输入），1M 上下文，
+         * 非思考模式最大输出 128K、思考模式 256K（思维链与回答共享预算），结构化输出原生支持。
+         */
+        const val DEFAULT_MODEL = "qwen4-max"
+        /** 历史默认模型：2026-12 前用过；读取历史配置时自动迁移到 [DEFAULT_MODEL]。 */
+        val LEGACY_DEFAULT_MODELS = setOf("qwen-vl-max", "qwen3-vl-plus", "qwen-vl-plus")
         const val LEGACY_DEFAULT_MODEL = "qwen-vl-max"
         const val DEFAULT_TEMPERATURE = 0f
-        const val DEFAULT_MAX_TOKENS = 1200
+        /** 默认最大输出：给思考链留足额度（Qwen4 起 max_tokens 含思维链），JSON 才不会被截断。 */
+        const val DEFAULT_MAX_TOKENS = 32768
+        /** 历史默认值（过小，Qwen4 思考模式下必然截断）：读取时自动迁移。 */
+        val LEGACY_SMALL_MAX_TOKENS = setOf(1200, 2000)
+        const val LEGACY_DEFAULT_MAX_TOKENS = 1200
+        /** 深度思考默认开启（与 qwen4-max 官方默认一致）；关闭时走快速直接回答。 */
+        const val DEFAULT_ENABLE_THINKING = true
         const val MIN_TEMPERATURE = 0f
         const val MAX_TEMPERATURE = 2f
         const val MIN_MAX_TOKENS = 1
-        const val MAX_MAX_TOKENS = 32768
+        const val MAX_MAX_TOKENS = 262144
 
         private const val CHAT_SUFFIX = "/chat/completions"
         private const val COMPATIBLE_SUFFIX = "/compatible-mode/v1"

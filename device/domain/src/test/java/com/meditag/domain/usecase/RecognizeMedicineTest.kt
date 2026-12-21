@@ -56,6 +56,10 @@ class RecognizeMedicineTest {
                 expiryDateConfidence = 0.9f,
                 traceCode = "6901234567890",
                 traceCodeConfidence = 0.4f,
+                nameFrame = 2,
+                productionDateFrame = 2,
+                expiryDateFrame = 3,
+                traceCodeFrame = 4,
             ),
         )
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
@@ -66,6 +70,10 @@ class RecognizeMedicineTest {
         assertNull("低置信度生产日期不得预填", result.productionDate)
         assertEquals("2027-03", result.expiryDate)
         assertNull("模型读出的低置信度追溯码同样不得预填", result.traceCode)
+        assertNull("被丢弃字段的证据帧一并清空", result.nameFrame)
+        assertNull("被丢弃字段的证据帧一并清空", result.productionDateFrame)
+        assertEquals("保留字段的证据帧保留", 3, result.expiryDateFrame)
+        assertNull("被丢弃字段的证据帧一并清空", result.traceCodeFrame)
     }
 
     @Test

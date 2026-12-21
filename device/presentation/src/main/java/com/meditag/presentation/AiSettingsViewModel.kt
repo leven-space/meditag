@@ -37,6 +37,8 @@ class AiSettingsViewModel @Inject constructor(
         /** 温度/最大输出以文本草稿编辑，保存前解析与范围校验。 */
         val temperature: String = DEFAULT_TEMPERATURE_DRAFT,
         val maxTokens: String = DEFAULT_MAX_TOKENS_DRAFT,
+        /** 深度思考开关：默认开启（与 qwen4-max 官方默认一致）。 */
+        val enableThinking: Boolean = true,
         val error: String? = null,
         val models: List<AiModelInfo> = emptyList(),
         val loadingModels: Boolean = false,
@@ -65,6 +67,7 @@ class AiSettingsViewModel @Inject constructor(
         model = saved.model,
         temperature = formatTemperature(saved.temperature),
         maxTokens = saved.maxTokens.toString(),
+        enableThinking = saved.enableThinking,
     )
 
     fun open() {
@@ -113,6 +116,11 @@ class AiSettingsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(maxTokens = value, error = null)
     }
 
+    /** 切换深度思考：Qwen4 下会把思维链预算一起写进请求，故旧测试结果不再可信。 */
+    fun onThinkingToggle(value: Boolean) {
+        _uiState.value = _uiState.value.copy(enableThinking = value, error = null, testResult = null)
+    }
+
     /** 点选模型列表中的某一项：回填模型 ID 并清除旧测试结果。 */
     fun selectModel(modelId: String) {
         _uiState.value = _uiState.value.copy(model = modelId, error = null, testResult = null)
@@ -137,7 +145,14 @@ class AiSettingsViewModel @Inject constructor(
         _uiState.value = state.copy(loadingModels = true, modelsError = null, error = null)
         viewModelScope.launch {
             try {
-                val models = diagnostics.listModels(AiSettings(apiKey = apiKey, baseUrl = baseUrl, model = state.model.trim()))
+                val models = diagnostics.listModels(
+                    AiSettings(
+                        apiKey = apiKey,
+                        baseUrl = baseUrl,
+                        model = state.model.trim(),
+                        enableThinking = state.enableThinking,
+                    ),
+                )
                 _uiState.value = _uiState.value.copy(
                     models = models,
                     loadingModels = false,
@@ -177,7 +192,7 @@ class AiSettingsViewModel @Inject constructor(
         }
     }
 
-    /** 校验并保存：密钥/地址/模型必填，温度 0–2，最大输出 1–32768；非法时留在弹窗内提示。 */
+    /** 校验并保存：密钥/地址/模型必填，温度 0–2，最大输出 1–262144；非法时留在弹窗内提示。 */
     fun save() {
         val state = _uiState.value
         if (state.loadingModels || state.testing) {
@@ -208,7 +223,7 @@ class AiSettingsViewModel @Inject constructor(
         }
         val model = state.model.trim()
         if (requireModel && model.isEmpty()) {
-            _uiState.value = state.copy(error = "请填写模型名称，例如 qwen3-vl-plus")
+            _uiState.value = state.copy(error = "请填写模型名称，例如 qwen4-max")
             return null
         }
         val temperature = state.temperature.trim().toFloatOrNull()
@@ -220,7 +235,7 @@ class AiSettingsViewModel @Inject constructor(
         }
         val maxTokens = state.maxTokens.trim().toIntOrNull()
         if (maxTokens == null || maxTokens < AiSettings.MIN_MAX_TOKENS || maxTokens > AiSettings.MAX_MAX_TOKENS) {
-            _uiState.value = state.copy(error = "最大输出需为 1 到 32768 之间的整数，例如 1200")
+            _uiState.value = state.copy(error = "最大输出需为 1 到 262144 之间的整数，例如 32768")
             return null
         }
         return AiSettings(
@@ -229,12 +244,13 @@ class AiSettingsViewModel @Inject constructor(
             model = model,
             temperature = temperature,
             maxTokens = maxTokens,
+            enableThinking = state.enableThinking,
         )
     }
 
     private companion object {
         const val DEFAULT_TEMPERATURE_DRAFT = "0"
-        const val DEFAULT_MAX_TOKENS_DRAFT = "1200"
+        const val DEFAULT_MAX_TOKENS_DRAFT = "32768"
 
         fun formatTemperature(value: Float): String =
             if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()

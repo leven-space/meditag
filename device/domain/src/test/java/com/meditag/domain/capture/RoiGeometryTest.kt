@@ -63,4 +63,62 @@ class RoiGeometryTest {
         assertTrue("right edge near 84%", rect[2] in 402..404)
         assertTrue("bottom edge near 62%", rect[3] in 396..398)
     }
+
+    @Test
+    fun `wide viewport maps guide frame to center band of sensor`() {
+        // 横屏 4:3 传感器画面 640×480，全屏视口宽高比 845/335 ≈ 2.52（FILL_CENTER 上下裁切）
+        val rect = RoiGeometry.viewportRectToDisplayRect(
+            displayWidth = 640,
+            displayHeight = 480,
+            viewportAspect = 845f / 335f,
+            left = 0.25f,
+            right = 0.75f,
+            top = 0.25f,
+            bottom = 0.72f,
+        )
+
+        // 可见宽度 = 640，可见高度 = 640 / 2.522 ≈ 253.8，上下各裁掉约 113px
+        assertEquals(160, rect[0])
+        assertTrue("top=${rect[1]}", rect[1] in 176..177)
+        assertEquals(480, rect[2])
+        assertTrue("bottom=${rect[3]}", rect[3] in 295..297)
+    }
+
+    @Test
+    fun `tall viewport maps guide frame to center band horizontally`() {
+        // 视口接近 1:1，而显示画面是 4:3：FILL_CENTER 左右裁切
+        val rect = RoiGeometry.viewportRectToDisplayRect(
+            displayWidth = 640,
+            displayHeight = 480,
+            viewportAspect = 1f,
+            left = 0.25f,
+            right = 0.75f,
+            top = 0.25f,
+            bottom = 0.75f,
+        )
+
+        // 可见宽度 = 480，左右各裁 80px
+        assertEquals(200, rect[0])
+        assertEquals(120, rect[1])
+        assertEquals(440, rect[2])
+        assertEquals(360, rect[3])
+    }
+
+    @Test
+    fun `matching aspect viewport covers full sensor frame`() {
+        val rect = RoiGeometry.viewportRectToDisplayRect(
+            displayWidth = 640,
+            displayHeight = 480,
+            viewportAspect = 640f / 480f,
+            left = 0.25f,
+            right = 0.75f,
+            top = 0.25f,
+            bottom = 0.75f,
+        )
+
+        assertEquals(160, rect[0])
+        assertEquals(120, rect[1])
+        assertEquals(480, rect[2])
+        assertEquals(360, rect[3])
+    }
 }

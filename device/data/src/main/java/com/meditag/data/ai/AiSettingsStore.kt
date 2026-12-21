@@ -36,10 +36,13 @@ class AiSettingsStore @Inject constructor(
         val stored = AiSettings(
             apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
             baseUrl = prefs.getString(KEY_BASE_URL, defaults.baseUrl) ?: defaults.baseUrl,
-            // 旧版默认模型已从百炼目录下线（404），历史配置自动迁移到当前默认视觉模型
-            model = if (storedModel == AiSettings.LEGACY_DEFAULT_MODEL) defaults.model else storedModel,
+            // 历史默认模型自动迁移到旗舰多模态 qwen4-max（用户自选的其它模型不动）
+            model = if (storedModel in AiSettings.LEGACY_DEFAULT_MODELS) defaults.model else storedModel,
             temperature = prefs.getFloat(KEY_TEMPERATURE, defaults.temperature),
-            maxTokens = prefs.getInt(KEY_MAX_TOKENS, defaults.maxTokens),
+            // 旧默认（1200/2000）在 Qwen4 思考模式下必然截断，历史配置自动迁移到新默认
+            maxTokens = prefs.getInt(KEY_MAX_TOKENS, defaults.maxTokens)
+                .let { if (it in AiSettings.LEGACY_SMALL_MAX_TOKENS) defaults.maxTokens else it },
+            enableThinking = prefs.getBoolean(KEY_ENABLE_THINKING, defaults.enableThinking),
         )
         val safe = stored.copy(
             temperature = AiSettings.sanitizeTemperature(stored.temperature),
@@ -61,6 +64,7 @@ class AiSettingsStore @Inject constructor(
             .putString(KEY_MODEL, normalized.model)
             .putFloat(KEY_TEMPERATURE, normalized.temperature)
             .putInt(KEY_MAX_TOKENS, normalized.maxTokens)
+            .putBoolean(KEY_ENABLE_THINKING, normalized.enableThinking)
             .apply()
         return normalized
     }
@@ -72,5 +76,6 @@ class AiSettingsStore @Inject constructor(
         const val KEY_MODEL = "ai_model"
         const val KEY_TEMPERATURE = "ai_temperature"
         const val KEY_MAX_TOKENS = "ai_max_tokens"
+        const val KEY_ENABLE_THINKING = "ai_enable_thinking"
     }
 }

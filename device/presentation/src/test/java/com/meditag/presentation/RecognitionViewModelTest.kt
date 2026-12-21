@@ -2,6 +2,7 @@ package com.meditag.presentation
 
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.domain.model.Medicine
+import com.meditag.domain.model.MedicinePhoto
 import com.meditag.domain.model.RegisteredMedicine
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.MedicineRepository
@@ -171,7 +172,10 @@ class RecognitionViewModelTest {
             return byUid[uid]
         }
 
-        override suspend fun register(medicine: Medicine): RegisteredMedicine = error("不应触发")
+        override suspend fun register(
+            medicine: Medicine,
+            photos: List<MedicinePhoto>,
+        ): RegisteredMedicine = error("不应触发")
 
         override suspend fun bindTag(uid: String, packId: String) = error("不应触发")
     }

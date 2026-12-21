@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """预渲染取景引导固定短句 → device/app/src/main/assets/voice/*.m4a + manifest.json
 
-为什么要预渲染：引导语是封闭短句集合（29 句），随 APK 携带十几 KB/句的 AAC 音频，
+为什么要预渲染：引导语是封闭短句集合（15 句），随 APK 携带十几 KB/句的 AAC 音频，
 比在手机上塞 100MB+ 语音模型或依赖各 ROM 自带系统 TTS 更稳、更快、音色统一。
 
 引擎（二选一）：
@@ -18,7 +18,7 @@
       --speaker Vivian --instruct "温暖亲切的普通话女声，像家人一样耐心，语速偏慢"
 
 重要：修改 presentation/.../speech/GuidanceSpeech.kt 的播报文案后，必须同步修改本文件 PHRASES
-（顺序与内容一致，共 29 句）并重跑本脚本；漏改的句子会在运行时自动退回系统 TTS 播报。
+（顺序与内容一致，共 15 句）并重跑本脚本；漏改的句子会在运行时自动退回系统 TTS 播报。
 """
 from __future__ import annotations
 
@@ -34,35 +34,21 @@ from pathlib import Path
 
 # 与 GuidanceSpeech.prerenderedLines() 一一对应（顺序、标点必须一致）
 PHRASES: list[tuple[str, str]] = [
-    ("front_intro", "请把药盒的正面放进框里，拿稳一点，会自动拍照"),
-    ("photo_empty", "照片读取失败，请重拍这一面"),
-    ("finished_all", "6 面都拍好了，正在帮您识别，请稍等"),
-    ("finished_partial", "照片拍好了，正在帮您识别，请稍等"),
+    ("video_intro", "请把药盒正面朝上，放进框里，拿稳，停 3 秒"),
+    ("video_rotate", "现在把药盒慢慢向右转一圈，不要着急"),
+    ("video_rotate_halfway", "继续慢慢转，让每个面都对着镜头"),
+    ("video_back_hold", "请把药盒翻到背面，停 3 秒"),
+    ("video_finished", "录好了，正在帮您识别，请稍等"),
+    ("video_empty", "视频读取失败，请重新录一次"),
     ("candidate_ready", "信息已经填好，请核对药名和有效期"),
-    ("permission_denied", "需要相机权限才能自动拍照，请在系统设置中允许后重试"),
+    ("permission_denied", "需要相机权限才能录制药盒视频，请在系统设置中允许后重试"),
     ("camera_unavailable", "相机启动失败，请重试或手动填写"),
-    ("prompt_front", "请把药盒的正面放进框里，会自动拍照"),
-    ("prompt_back", "请把药盒的背面放进框里，会自动拍照"),
-    ("prompt_left", "请把药盒的左侧放进框里，会自动拍照"),
-    ("prompt_right", "请把药盒的右侧放进框里，会自动拍照"),
-    ("prompt_top", "请把药盒的顶面放进框里，会自动拍照"),
-    ("prompt_bottom", "请把药盒的底面放进框里，会自动拍照"),
-    ("captured_1_to_back", "第 1 面拍好了，请翻到背面，放进框里"),
-    ("captured_2_to_left", "第 2 面拍好了，请翻到左侧，放进框里"),
-    ("captured_3_to_right", "第 3 面拍好了，请翻到右侧，放进框里"),
-    ("captured_4_to_top", "第 4 面拍好了，请翻到顶面，放进框里"),
-    ("captured_5_to_bottom", "第 5 面拍好了，请翻到底面，放进框里"),
     ("issue_too_dark", "这里有点暗，请移到亮一点的地方"),
     ("issue_too_bright", "反光太强，请避开强光"),
     ("issue_moving", "请拿稳手机，不要晃动"),
     ("issue_blurry", "画面有点糊，请拿稳或靠近一点"),
     ("issue_too_plain", "框里太空白，请把药盒放进框里"),
     ("issue_no_text", "请把药盒有字的一面朝上，放进框里"),
-    ("dup_1_front", "这一面和刚才拍的第 1 面很像，可能已经拍过了，请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"),
-    ("dup_2_back", "这一面和刚才拍的第 2 面很像，可能已经拍过了，请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"),
-    ("dup_3_left", "这一面和刚才拍的第 3 面很像，可能已经拍过了，请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"),
-    ("dup_4_right", "这一面和刚才拍的第 4 面很像，可能已经拍过了，请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"),
-    ("dup_5_top", "这一面和刚才拍的第 5 面很像，可能已经拍过了，请翻到下一面；如果确实是另一面，请点『仍然拍这一面』"),
 ]
 
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "app" / "src" / "main" / "assets" / "voice"

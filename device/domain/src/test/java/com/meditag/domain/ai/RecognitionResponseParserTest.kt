@@ -30,6 +30,33 @@ class RecognitionResponseParserTest {
     }
 
     @Test
+    fun `evidence frame indexes are parsed and invalid values are dropped`() {
+        val raw = """
+            {"name":{"value":"阿托伐他汀钙片","confidence":0.96,"frame":1},
+             "productionDate":{"value":"2025-03","confidence":0.9,"frame":"2"},
+             "expiryDate":{"value":"2027-03","confidence":0.88,"frame":9},
+             "traceCode":{"value":"6901234567890","confidence":0.7,"frame":2.5}}
+        """.trimIndent()
+
+        val candidate = RecognitionResponseParser.parse(raw)
+
+        assertEquals(1, candidate.nameFrame)
+        assertEquals("数字字符串也接受", 2, candidate.productionDateFrame)
+        assertNull("越界序号丢弃", candidate.expiryDateFrame)
+        assertNull("非整数序号丢弃", candidate.traceCodeFrame)
+    }
+
+    @Test
+    fun `missing evidence frame stays null`() {
+        val candidate = RecognitionResponseParser.parse(
+            """{"name":{"value":"阿莫西林胶囊","confidence":0.9}}""",
+        )
+
+        assertEquals("阿莫西林胶囊", candidate.name)
+        assertNull(candidate.nameFrame)
+    }
+
+    @Test
     fun `null values are dropped without inventing content`() {
         val raw = """
             {"name":{"value":null,"confidence":0},

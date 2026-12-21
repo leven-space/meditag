@@ -4,11 +4,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 结果页语音提问（DashScope 流式语音识别）：运行时申请，拒绝后仍可用快捷问题按钮 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.nfc" android:required="true" />
+    <!-- 补光灯可选：无闪光灯机型自动禁用按钮，不影响安装 -->
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <application
         android:name=".MeditagApplication"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="安心药盒"
         android:theme="@style/Theme.Meditag"
         android:usesCleartextTraffic="false">
