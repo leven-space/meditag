@@ -1,0 +1,109 @@
+/* ============================================================
+   方案 B · 清砚 Clear Clinical
+   雾蓝灰底 + 医疗蓝主色 + 堇紫识别色 + 语义状态色
+   关键词：专业、洁净、精确、信息密度可控、结构化卡片
+   ============================================================ */
+
+html[data-theme="clinical"] {
+  --bg: #ecf1f8;
+  --bg-glow: rgba(18, 104, 214, 0.1);
+  --surface: #ffffff;
+  --surface-2: #f0f4fa;
+  --surface-3: #e1e8f2;
+  --text: #0e2036;
+  --text-2: #50637b;
+  --text-3: #8394aa;
+  --line: #dee6f1;
+  --line-strong: #c2d0e3;
+  --card-border: #e3eaf4;
+
+  --primary: #1268d6;
+  --primary-ink: #ffffff;
+  --primary-soft: #e0ecfd;
+  --primary-soft-ink: #0b4fa6;
+
+  --recognize: #6a48d6;
+  --recognize-ink: #ffffff;
+  --recognize-soft: #ece7fc;
+  --recognize-soft-ink: #5131b3;
+
+  --ok: #0f975b;
+  --ok-ink: #ffffff;
+  --ok-soft: #ddf4e8;
+  --ok-soft-ink: #0a6a3e;
+
+  --warn: #cf7d07;
+  --warn-ink: #ffffff;
+  --warn-soft: #fbf0d5;
+  --warn-soft-ink: #905509;
+
+  --bad: #db2a2a;
+  --bad-ink: #ffffff;
+  --bad-soft: #fce2e0;
+  --bad-soft-ink: #a31d1d;
+
+  --unknown: #6c7c92;
+  --unknown-ink: #ffffff;
+  --unknown-soft: #e8edf5;
+  --unknown-soft-ink: #48586e;
+
+  --r-card: 20px;
+  --r-control: 14px;
+  --r-pill: 15px;
+  --sh-card: 0 1px 2px rgba(16, 42, 72, 0.05), 0 12px 26px -16px rgba(16, 42, 72, 0.28);
+  --sh-float: 0 30px 66px -22px rgba(12, 38, 74, 0.5), 0 2px 8px rgba(12, 38, 74, 0.08);
+
+  --float-surface: rgba(255, 255, 255, 0.93);
+  --float-border: rgba(255, 255, 255, 0.85);
+  --float-text: #0e2036;
+  --float-text-2: #50637b;
+
+  --font-display: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* 清砚专属组件语言：更方正的控件、细描边、顶部状态条、数据感 */
+html[data-theme="clinical"] .screen {
+  background-image:
+    radial-gradient(1100px 420px at 88% -14%, rgba(18, 104, 214, 0.11), transparent 60%),
+    linear-gradient(180deg, #eef3fa 0%, #e9eff7 100%);
+}
+
+html[data-theme="clinical"] .topbar .tb-title { letter-spacing: 0; font-weight: 900; }
+
+html[data-theme="clinical"] .btn { font-weight: 800; letter-spacing: 0.02em; }
+html[data-theme="clinical"] .btn-primary {
+  background: linear-gradient(180deg, #2378e4, #0f5fc9);
+  box-shadow: 0 12px 24px -12px rgba(11, 79, 166, 0.8), inset 0 1px 0 rgba(255,255,255,0.22);
+}
+
+html[data-theme="clinical"] .chip { border-radius: 12px; font-weight: 800; }
+html[data-theme="clinical"] .tag { border-radius: 8px; font-weight: 800; letter-spacing: 0.02em; }
+html[data-theme="clinical"] .month-btn { border-radius: 12px; }
+html[data-theme="clinical"] .field .f-input { border: 1px solid var(--line); background: #f7fafd; }
+html[data-theme="clinical"] .search-box { background: #f7fafd; }
+
+/* 卡片顶部 3px 状态色条（药箱/详情） */
+html[data-theme="clinical"] .med-card,
+html[data-theme="clinical"] .kit-cell { position: relative; }
+html[data-theme="clinical"] .med-card::after {
+  content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 3px;
+  border-radius: 0 0 4px 4px; background: var(--card-accent, var(--primary));
+}
+
+/* 结构化数据行：斑马底 */
+html[data-theme="clinical"] .kv-row {
+  padding: 7px 11px; border-radius: 10px; background: var(--surface-2);
+}
+html[data-theme="clinical"] .kv-row .kv-k { width: 88px; }
+
+/* 标题前蓝色竖条改为短粗方块 */
+html[data-theme="clinical"] .title-accent { width: 8px; height: 24px; border-radius: 3px; }
+
+html[data-theme="clinical"] .assistant-ball {
+  background: linear-gradient(150deg, #3b86ea, #1268d6 55%, #0b4fa6);
+  box-shadow: 0 18px 36px -10px rgba(11, 79, 166, 0.7), inset 0 1px 0 rgba(255,255,255,0.32);
+}
+html[data-theme="clinical"] .assistant-ball::after { border-color: #1268d6; }
+
+/* 临床风状态环使用浅底 + 粗环 */
+html[data-theme="clinical"] .ring { background: #f7fafd; }

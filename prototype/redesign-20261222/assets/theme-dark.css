@@ -1,0 +1,138 @@
+/* ============================================================
+   方案 C · 曜石 Obsidian Care
+   深曜石底 + 青玉主色 + 堇紫识别 + 高对比状态色
+   关键词：智能硬件屏、远距离/暗光可读、守护感、微光质感
+   ============================================================ */
+
+html[data-theme="dark"] {
+  --bg: #0c1118;
+  --bg-glow: rgba(45, 212, 191, 0.12);
+  --surface: #171f29;
+  --surface-2: #1e2835;
+  --surface-3: #2a3645;
+  --text: #eaf2f9;
+  --text-2: #a6b7c9;
+  --text-3: #71839a;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --card-border: rgba(255, 255, 255, 0.07);
+
+  --primary: #2dd4bf;
+  --primary-ink: #04231e;
+  --primary-soft: rgba(45, 212, 191, 0.15);
+  --primary-soft-ink: #6fe9d8;
+
+  --recognize: #a78bfa;
+  --recognize-ink: #1d1140;
+  --recognize-soft: rgba(167, 139, 250, 0.17);
+  --recognize-soft-ink: #cdbcfc;
+
+  --ok: #45d483;
+  --ok-ink: #05281a;
+  --ok-soft: rgba(69, 212, 131, 0.15);
+  --ok-soft-ink: #86efac;
+
+  --warn: #fbbf24;
+  --warn-ink: #2c1e02;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --warn-soft-ink: #fcd34d;
+
+  --bad: #fb7185;
+  --bad-ink: #3a0a14;
+  --bad-soft: rgba(251, 113, 133, 0.16);
+  --bad-soft-ink: #fda4af;
+
+  --unknown: #8b9bb2;
+  --unknown-ink: #0d1420;
+  --unknown-soft: rgba(139, 155, 178, 0.17);
+  --unknown-soft-ink: #b7c5d8;
+
+  --r-card: 22px;
+  --r-control: 15px;
+  --r-pill: 16px;
+  --sh-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 16px 34px -20px rgba(0, 0, 0, 0.85);
+  --sh-float: 0 32px 72px -18px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  --float-surface: rgba(19, 27, 38, 0.82);
+  --float-border: rgba(255, 255, 255, 0.12);
+  --float-text: #eaf2f9;
+  --float-text-2: #a6b7c9;
+
+  --font-display: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* 曜石专属：深色渐变底、微光描边、发光主操作 */
+html[data-theme="dark"] .screen {
+  background-image:
+    radial-gradient(1000px 440px at 86% -16%, rgba(45, 212, 191, 0.13), transparent 60%),
+    radial-gradient(760px 480px at -10% 110%, rgba(167, 139, 250, 0.1), transparent 55%),
+    linear-gradient(180deg, #0e141c 0%, #0b0f16 100%);
+}
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .kit-cell,
+html[data-theme="dark"] .med-card {
+  background: linear-gradient(165deg, rgba(29, 39, 53, 0.96), rgba(21, 29, 40, 0.96));
+}
+
+html[data-theme="dark"] .topbar .tb-title,
+html[data-theme="dark"] .m-h1,
+html[data-theme="dark"] .sheet-title {
+  text-shadow: 0 0 26px rgba(125, 211, 252, 0.18);
+  letter-spacing: 0.02em;
+}
+
+html[data-theme="dark"] .btn-primary {
+  background: linear-gradient(150deg, #4fe3cf, #19b7a4 60%, #0d9488);
+  color: #04231e;
+  box-shadow: 0 14px 30px -10px rgba(45, 212, 191, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+html[data-theme="dark"] .btn-soft { background: rgba(45, 212, 191, 0.16); }
+html[data-theme="dark"] .btn-white { background: rgba(234, 242, 249, 0.94); color: #0c1118; }
+
+html[data-theme="dark"] .field .f-input,
+html[data-theme="dark"] .search-box { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); }
+
+html[data-theme="dark"] .chip { background: rgba(255, 255, 255, 0.04); }
+html[data-theme="dark"] .chip.is-on {
+  background: linear-gradient(150deg, #4fe3cf, #14b8a6);
+  color: #04231e;
+  border-color: transparent;
+  box-shadow: 0 10px 24px -10px rgba(45, 212, 191, 0.7);
+}
+
+html[data-theme="dark"] .tab-btn { background: rgba(255, 255, 255, 0.04); }
+html[data-theme="dark"] .tab-btn.is-on {
+  background: linear-gradient(150deg, #4fe3cf, #14b8a6);
+  color: #04231e;
+  border-color: transparent;
+}
+
+html[data-theme="dark"] .month-btn { background: rgba(255, 255, 255, 0.05); }
+html[data-theme="dark"] .month-btn.is-on {
+  background: linear-gradient(150deg, #4fe3cf, #14b8a6);
+  color: #04231e;
+  border-color: transparent;
+}
+
+html[data-theme="dark"] .model-row { background: rgba(255, 255, 255, 0.03); }
+
+html[data-theme="dark"] .ring { background: #10171f; }
+
+html[data-theme="dark"] .assistant-ball {
+  background: radial-gradient(circle at 32% 28%, #8ff5e6, #2dd4bf 52%, #0f8f83);
+  color: #04231e;
+  box-shadow: 0 0 0 1px rgba(125, 240, 224, 0.35), 0 0 34px rgba(45, 212, 191, 0.5), 0 16px 34px -10px rgba(0, 0, 0, 0.8);
+}
+html[data-theme="dark"] .assistant-ball::after { border-color: #5eead4; }
+
+/* 深色下相机画面保持写实，顶部状态栏转白 */
+html[data-theme="dark"] .statusbar:not(.is-on-cam) { color: var(--text); }
+
+/* 微光分割线 */
+html[data-theme="dark"] .divider { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent); }
+
+/* 状态徽章在深色下加外发光 */
+html[data-theme="dark"] .badge-ok { box-shadow: 0 0 20px -4px rgba(69, 212, 131, 0.55); }
+html[data-theme="dark"] .badge-warn { box-shadow: 0 0 20px -4px rgba(251, 191, 36, 0.5); }
+html[data-theme="dark"] .badge-bad { box-shadow: 0 0 20px -4px rgba(251, 113, 133, 0.55); }

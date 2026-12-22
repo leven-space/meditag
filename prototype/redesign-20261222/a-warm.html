@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="warm">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方案 A · 暖禾 — MediTag UI 重设计原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/screens.css">
+<link rel="stylesheet" href="assets/theme-warm.css">
+</head>
+<body>
+
+<header class="review-top">
+  <div class="review-top-inner">
+    <a class="review-brand" href="index.html">
+      <span class="review-brand-mark">药</span>
+      <span class="review-brand-text"><b>MediTag 界面重设计 · 2026-12</b><span>16 个界面画板 · 横屏 1280×600 · 数据为演示样例</span></span>
+    </a>
+    <nav class="review-tabs">
+      <a class="review-tab is-active" data-theme-link="warm" href="a-warm.html"><span class="dot"></span>A · 暖禾</a>
+      <a class="review-tab" data-theme-link="clinical" href="b-clinical.html"><span class="dot"></span>B · 清砚</a>
+      <a class="review-tab" data-theme-link="dark" href="c-dark.html"><span class="dot"></span>C · 曜石</a>
+    </nav>
+    <a class="review-home-link" href="index.html">← 返回总览</a>
+  </div>
+</header>
+
+<nav class="board-subnav"><div class="board-subnav-inner" id="subnav"></div></nav>
+
+<main class="gallery" id="gallery"></main>
+
+<section class="version-footer">
+  <div class="vf-card">
+    <h3>方案 A · 暖禾 Warm Harvest — 色彩 Token</h3>
+    <p>暖米纸底降低大面积白屏的刺眼感，草木绿承接「安全 / 可服用」，黛蓝专属「碰一碰识别」，朱砂只留给过期与危险。衬线大标题带来家庭药箱的温度与可信感。</p>
+    <div class="swatch-row">
+      <span class="swatch"><i style="background:#f4edde"></i>bg #F4EDDE</span>
+      <span class="swatch"><i style="background:#fffdf7;border:1px solid #e7dcc2"></i>surface #FFFDF7</span>
+      <span class="swatch"><i style="background:#2f7a59"></i>primary #2F7A59</span>
+      <span class="swatch"><i style="background:#33587d"></i>recognize #33587D</span>
+      <span class="swatch"><i style="background:#3c8c58"></i>ok #3C8C58</span>
+      <span class="swatch"><i style="background:#ac7614"></i>warn #AC7614</span>
+      <span class="swatch"><i style="background:#bf432d"></i>bad #BF432D</span>
+      <span class="swatch"><i style="background:#877d64"></i>unknown #877D64</span>
+    </div>
+  </div>
+  <div class="vf-card">
+    <h3>组件语言与字体</h3>
+    <div class="type-row">
+      <div class="type-item"><span class="t-label">Display 31/900</span><span class="t-sample" style="font-family:'Noto Serif SC',serif;font-size:25px;font-weight:900">安心药盒 · 药品名称</span></div>
+      <div class="type-item"><span class="t-label">Title 22/800</span><span class="t-sample" style="font-size:19px;font-weight:800">识别结果核对 / 药品详情</span></div>
+      <div class="type-item"><span class="t-label">Body 15/600</span><span class="t-sample" style="font-size:15px">正文与表单：阿托伐他汀钙片 20mg×28片</span></div>
+      <div class="type-item"><span class="t-label">Shape</span><span class="t-sample" style="font-size:13.5px;color:var(--shell-text-2)">卡片圆角 26 · 控件 17 · 胶囊按钮 · 印章式方形徽章 · 柔和暖阴影</span></div>
+    </div>
+  </div>
+</section>
+
+<script src="assets/screens.js"></script>
+</body>
+</html>

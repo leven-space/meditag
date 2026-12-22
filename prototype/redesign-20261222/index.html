@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediTag APP 页面梳理 × 三版 UI 重设计原型 · 总览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/base.css">
+<style>
+  /* ============ 总览页专属样式（仅本页使用） ============ */
+  .ov-wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px 90px; }
+
+  /* Hero */
+  .hero { padding: 64px 0 34px; }
+  .hero-eyebrow {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-size: 12.5px; font-weight: 900; letter-spacing: .22em;
+    color: var(--shell-accent); text-transform: uppercase;
+    border: 1px solid rgba(56,189,248,.28); background: rgba(56,189,248,.07);
+    padding: 7px 15px; border-radius: 999px;
+  }
+  .hero-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-accent); box-shadow: 0 0 10px var(--shell-accent); }
+  .hero h1 { font-size: 40px; line-height: 1.25; font-weight: 900; letter-spacing: .01em; margin: 22px 0 14px; }
+  .hero h1 em { font-style: normal; background: linear-gradient(100deg, #5eead4, #38bdf8 55%, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { font-size: 16px; line-height: 1.9; color: var(--shell-text-2); max-width: 860px; }
+  .hero p.lead b { color: var(--shell-text); font-weight: 700; }
+
+  .stat-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 34px; }
+  .stat {
+    border: 1px solid var(--shell-line); border-radius: 18px; padding: 18px 20px;
+    background: linear-gradient(160deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
+  }
+  .stat .num { font-size: 32px; font-weight: 900; line-height: 1.1; letter-spacing: .01em; }
+  .stat .num small { font-size: 15px; font-weight: 700; color: var(--shell-text-2); margin-left: 2px; }
+  .stat .lab { font-size: 13px; color: var(--shell-text-2); margin-top: 7px; line-height: 1.5; }
+  .stat:nth-child(1) .num { color: #7dd3fc; }
+  .stat:nth-child(2) .num { color: #5eead4; }
+  .stat:nth-child(3) .num { color: #c4b5fd; }
+  .stat:nth-child(4) .num { color: #fcd34d; }
+  .stat:nth-child(5) .num { color: #fda4af; }
+
+  /* 口径卡片 */
+  .logic-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 10px; }
+  .logic-card { border: 1px solid var(--shell-line); border-radius: 18px; padding: 20px 22px; background: var(--shell-bg-2); }
+  .logic-card .lc-tag { display: inline-block; font-size: 12px; font-weight: 900; letter-spacing: .12em; padding: 4px 11px; border-radius: 999px; margin-bottom: 12px; }
+  .logic-card h3 { font-size: 17px; font-weight: 900; margin-bottom: 8px; }
+  .logic-card p { font-size: 13.5px; line-height: 1.85; color: var(--shell-text-2); }
+  .lc-tag.t1 { background: rgba(125,211,252,.13); color: #7dd3fc; }
+  .lc-tag.t2 { background: rgba(94,234,212,.13); color: #5eead4; }
+  .lc-tag.t3 { background: rgba(196,181,253,.14); color: #c4b5fd; }
+
+  /* 章节标题 */
+  .ov-section { margin-top: 58px; }
+  .sec-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+  .sec-no { font-size: 13px; font-weight: 900; color: var(--shell-accent); letter-spacing: .18em; }
+  .sec-head h2 { font-size: 26px; font-weight: 900; letter-spacing: .01em; }
+  .sec-sub { font-size: 14px; color: var(--shell-text-3); margin-bottom: 22px; line-height: 1.8; }
+
+  /* 页面清单表 */
+  .page-table-card { border: 1px solid var(--shell-line); border-radius: 20px; overflow: hidden; background: var(--shell-bg-2); }
+  table.page-table { width: 100%; border-collapse: collapse; font-size: 13.8px; }
+  .page-table thead th {
+    text-align: left; font-size: 12px; letter-spacing: .14em; color: var(--shell-text-3); font-weight: 900;
+    padding: 14px 18px; background: rgba(255,255,255,.035); border-bottom: 1px solid var(--shell-line);
+    white-space: nowrap;
+  }
+  .page-table tbody td { padding: 13px 18px; border-bottom: 1px solid var(--shell-line); vertical-align: top; line-height: 1.65; }
+  .page-table tbody tr:last-child td { border-bottom: none; }
+  .page-table tbody tr.group-row td {
+    background: rgba(56,189,248,.06); font-size: 12.5px; font-weight: 900; letter-spacing: .1em; color: #7dd3fc;
+    padding: 9px 18px;
+  }
+  .page-table .idx { width: 42px; color: var(--shell-text-3); font-weight: 900; font-variant-numeric: tabular-nums; padding-top: 14px; }
+  .page-table .pname { font-weight: 700; color: var(--shell-text); white-space: nowrap; }
+  .page-table .pname .sub { display: block; font-weight: 400; font-size: 12.5px; color: var(--shell-text-3); margin-top: 3px; white-space: normal; min-width: 230px; max-width: 330px; line-height: 1.6; }
+  .page-table .kind { white-space: nowrap; }
+  .kind-pill { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--shell-line); color: var(--shell-text-2); background: rgba(255,255,255,.03); }
+  .kind-pill.route { color: #7dd3fc; border-color: rgba(125,211,252,.3); background: rgba(125,211,252,.09); }
+  .kind-pill.overlay { color: #5eead4; border-color: rgba(94,234,212,.28); background: rgba(94,234,212,.08); }
+  .kind-pill.global { color: #fcd34d; border-color: rgba(252,211,77,.28); background: rgba(252,211,77,.08); }
+  .kind-pill.spec { color: #c4b5fd; border-color: rgba(196,181,253,.3); background: rgba(196,181,253,.09); }
+  .page-table .src a { color: var(--shell-text-2); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; border-bottom: 1px dashed rgba(255,255,255,.22); transition: color .15s, border-color .15s; }
+  .page-table .src a:hover { color: #7dd3fc; border-bottom-color: #7dd3fc; }
+  .page-table .src .ln { color: var(--shell-text-3); }
+  .board-links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .board-chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+    padding: 4px 11px 4px 7px; border-radius: 999px; white-space: nowrap;
+    color: #cfe3ff; background: rgba(56,189,248,.1); border: 1px solid rgba(56,189,248,.25);
+    transition: background .15s, transform .15s, border-color .15s;
+  }
+  .board-chip i { font-style: normal; font-size: 10.5px; font-weight: 900; background: rgba(56,189,248,.22); border-radius: 999px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+  .board-chip:hover { background: rgba(56,189,248,.22); border-color: rgba(56,189,248,.55); transform: translateY(-1px); }
+  .board-chip.muted { color: var(--shell-text-3); background: transparent; border-style: dashed; }
+
+  /* 方案卡 */
+  .scheme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .scheme-card {
+    display: flex; flex-direction: column; border-radius: 22px; overflow: hidden;
+    border: 1px solid var(--shell-line); background: var(--shell-bg-2);
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .scheme-card:hover { transform: translateY(-5px); border-color: rgba(255,255,255,.22); box-shadow: 0 26px 60px -24px rgba(0,0,0,.8); }
+  .sc-preview { padding: 16px 16px 0; }
+  .mock {
+    border-radius: 14px 14px 0 0; overflow: hidden; aspect-ratio: 16 / 8.2;
+    background: var(--p-bg); color: var(--p-ink);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+    display: flex; flex-direction: column;
+    font-family: "Noto Sans SC", sans-serif;
+  }
+  .mock-bar { height: 15%; min-height: 22px; display: flex; align-items: center; gap: 5px; padding: 0 12px; background: var(--p-surface); border-bottom: 1px solid rgba(0,0,0,.07); }
+  .mock-bar i { width: 7px; height: 7px; border-radius: 50%; background: var(--p-line); }
+  .mock-bar i:first-child { background: var(--p-bad); }
+  .mock-bar i:nth-child(2) { background: var(--p-warn); }
+  .mock-bar i:nth-child(3) { background: var(--p-ok); }
+  .mock-bar::after { content: ""; flex: 1; height: 5px; border-radius: 99px; background: var(--p-line); margin-left: 8px; opacity: .7; }
+  .mock-body { flex: 1; display: grid; grid-template-columns: 30% 1fr; gap: 8px; padding: 9px 10px 10px; }
+  .mock-side { background: var(--p-surface); border-radius: 9px; padding: 9px 9px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 4px 12px -8px rgba(0,0,0,.35); }
+  .mock-seal { width: 22px; height: 22px; border-radius: 7px; background: var(--p-primary); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 900; font-family: var(--p-font); }
+  .mock-line { height: 6px; border-radius: 99px; background: var(--p-line); display: block; }
+  .mock-line.w60 { width: 60%; } .mock-line.w70 { width: 70%; } .mock-line.w85 { width: 85%; } .mock-line.w90 { width: 90%; }
+  .mock-btn { margin-top: auto; height: 15px; border-radius: 99px; background: var(--p-primary); opacity: .92; }
+  .mock-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .mock-title { height: 11px; width: 46%; border-radius: 99px; background: var(--p-ink); opacity: .85; }
+  .mock-cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; flex: 1; }
+  .mock-cards i { border-radius: 9px; background: var(--p-surface); box-shadow: 0 4px 12px -9px rgba(0,0,0,.4); position: relative; overflow: hidden; display: block; }
+  .mock-cards i::before { content: ""; position: absolute; left: 8px; right: 8px; top: 9px; height: 6px; border-radius: 99px; background: var(--p-primary); opacity: .85; }
+  .mock-cards i::after { content: ""; position: absolute; left: 8px; right: 14px; bottom: 10px; height: 5px; border-radius: 99px; background: var(--p-line); }
+  .mock-cards i:nth-child(2)::before { background: var(--p-recognize); }
+  .mock-cards i:nth-child(3)::before { background: var(--p-warn); }
+
+  .sc-body { padding: 20px 22px 22px; display: flex; flex-direction: column; flex: 1; }
+  .sc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .sc-letter { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; font-weight: 900; color: #08111d; flex: none; }
+  .scheme-card[data-s="warm"] .sc-letter { background: linear-gradient(145deg,#7fb89a,#2f7a59); color: #f7f3e8; }
+  .scheme-card[data-s="clinical"] .sc-letter { background: linear-gradient(145deg,#7db4f5,#1268d6); color: #fff; }
+  .scheme-card[data-s="dark"] .sc-letter { background: linear-gradient(145deg,#5eead4,#0d9488); color: #04201d; }
+  .sc-head h3 { font-size: 21px; font-weight: 900; }
+  .sc-head .sc-en { font-size: 11.5px; color: var(--shell-text-3); letter-spacing: .14em; font-weight: 700; text-transform: uppercase; margin-left: auto; }
+  .sc-body > p { font-size: 13.5px; line-height: 1.85; color: var(--shell-text-2); flex: 1; }
+  .sc-dots { display: flex; gap: 7px; margin: 16px 0 14px; flex-wrap: wrap; }
+  .sc-dots i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); position: relative; }
+  .sc-dots i:hover::after {
+    content: attr(data-c); position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+    font-style: normal; font-size: 10.5px; white-space: nowrap; background: #000; color: #fff;
+    padding: 3px 8px; border-radius: 6px; z-index: 5;
+  }
+  .sc-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 14px; font-size: 14.5px; font-weight: 900; transition: filter .15s, transform .15s; }
+  .scheme-card[data-s="warm"] .sc-link { background: #2f7a59; color: #fbf7ec; }
+  .scheme-card[data-s="clinical"] .sc-link { background: #1268d6; color: #fff; }
+  .scheme-card[data-s="dark"] .sc-link { background: #2dd4bf; color: #04201d; }
+  .sc-link:hover { filter: brightness(1.12); transform: translateY(-1px); }
+
+  /* 对比表 */
+  .cmp-card { border: 1px solid var(--shell-line); border-radius: 20px; overflow: hidden; background: var(--shell-bg-2); }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 13.8px; }
+  .cmp th, .cmp td { padding: 14px 20px; border-bottom: 1px solid var(--shell-line); text-align: left; vertical-align: top; line-height: 1.7; }
+  .cmp thead th { font-size: 14.5px; font-weight: 900; background: rgba(255,255,255,.035); }
+  .cmp tbody th { width: 120px; color: var(--shell-text-3); font-size: 12.5px; letter-spacing: .08em; font-weight: 700; }
+  .cmp tr:last-child td, .cmp tr:last-child th { border-bottom: none; }
+  .cmp .c-warm { color: #8fd0ae; } .cmp .c-clinical { color: #86b8f7; } .cmp .c-dark { color: #5eead4; }
+  .cmp code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; background: rgba(255,255,255,.06); padding: 1px 7px; border-radius: 6px; color: var(--shell-text); }
+
+  /* 建议 / 说明 */
+  .note-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+  .note-card { border: 1px solid var(--shell-line); border-radius: 20px; padding: 24px 26px; background: var(--shell-bg-2); }
+  .note-card h3 { font-size: 17px; font-weight: 900; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  .note-card ol, .note-card ul { padding-left: 20px; }
+  .note-card li { font-size: 13.8px; line-height: 2; color: var(--shell-text-2); }
+  .note-card li b { color: var(--shell-text); }
+  .note-card .dotmark { color: var(--shell-accent); font-weight: 900; }
+
+  .ov-footer { margin-top: 64px; padding-top: 26px; border-top: 1px solid var(--shell-line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--shell-text-3); line-height: 1.8; }
+  .ov-footer a { color: var(--shell-text-2); border-bottom: 1px dashed rgba(255,255,255,.2); }
+  .ov-footer a:hover { color: #7dd3fc; }
+
+  @media (max-width: 980px) {
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+    .logic-grid, .scheme-grid, .note-grid { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 30px; }
+    .page-table-card { overflow-x: auto; }
+    table.page-table { min-width: 820px; }
+    table.cmp { min-width: 720px; }
+    .cmp-card { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="review-top">
+  <div class="review-top-inner">
+    <a class="review-brand" href="index.html">
+      <span class="review-brand-mark">药</span>
+      <span class="review-brand-text"><b>MediTag 界面重设计 · 2026-12</b><span>页面梳理总览 + 三版高保真 HTML 原型 · 横屏 1280×600</span></span>
+    </a>
+    <nav class="review-tabs">
+      <a class="review-tab" data-theme-link="warm" href="a-warm.html"><span class="dot"></span>A · 暖禾</a>
+      <a class="review-tab" data-theme-link="clinical" href="b-clinical.html"><span class="dot"></span>B · 清砚</a>
+      <a class="review-tab" data-theme-link="dark" href="c-dark.html"><span class="dot"></span>C · 曜石</a>
+    </nav>
+    <span class="review-home-link" style="pointer-events:none;opacity:.75">总览 2026-12-22</span>
+  </div>
+</header>
+
+<main class="ov-wrap">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+    <span class="hero-eyebrow">MediTag · UI Audit &amp; Redesign Prototype</span>
+    <h1>当前 APP 共 <em>4 个路由主页面、13 个用户界面</em><br>三版配色与组件语言重设计原型</h1>
+    <p class="lead">
+      页面清单逐屏核对自 <b>device/</b> 模块现有 Kotlin + Jetpack Compose 源码（导航入口为
+      <b>MainActivity.kt</b> 的 <b>Screen</b> 枚举）。三版原型均为 <b>1280×600 横屏适老化画板</b>，
+      文案忠实于现有界面，照片 / 相机 / 条码 / 药盒全部使用 HTML + CSS + 内联 SVG 示意，离线可直接打开。
+      本次只新增 <b>prototype/redesign-20261222/</b> 下的原型文件，<b>未改动任何 Android 代码</b>。
+    </p>
+    <div class="stat-row">
+      <div class="stat"><div class="num">4</div><div class="lab">路由主页面<br>HOME / ENTRY / RECOGNITION / INVENTORY</div></div>
+      <div class="stat"><div class="num">9</div><div class="lab">全屏覆盖层 · 弹窗 · 面板<br>挂载在各路由与全局</div></div>
+      <div class="stat"><div class="num">1<small> 个悬浮球</small></div><div class="lab">全局语音助手入口<br>GlobalAssistantBall</div></div>
+      <div class="stat"><div class="num">16</div><div class="lab">原型画板<br>15 张业务状态 + 1 张组件规范</div></div>
+      <div class="stat"><div class="num">3</div><div class="lab">差异化视觉方案<br>暖禾 · 清砚 · 曜石</div></div>
+    </div>
+
+    <div class="logic-grid">
+      <div class="logic-card">
+        <span class="lc-tag t1">口径 ① · 路由</span>
+        <h3>4 个 Screen 路由</h3>
+        <p>MainActivity 中 <code>when (screen)</code> 只绑定了 4 个页面：首页、录入、碰一碰识别、我的药箱。底部/返回导航只在这 4 个路由间切换。</p>
+      </div>
+      <div class="logic-card">
+        <span class="lc-tag t2">口径 ② · 界面</span>
+        <h3>+ 9 个覆盖层 / 弹窗 / 面板</h3>
+        <p>视频采集、结果核对、说明书、药品详情、AI 设置、扫码、手动输入、日期选择、语音助手——它们不是独立路由，但都是用户可见的完整界面，合计 <b>13 个界面</b>。</p>
+      </div>
+      <div class="logic-card">
+        <span class="lc-tag t3">口径 ③ · 原型展开</span>
+        <h3>为什么是 16 张画板</h3>
+        <p>录入页拆出「保存后写 NFC 标签」状态、识别页拆出「空态 / 结果态」，13 个界面展开为 15 张业务画板；另加 1 张组件与状态规范页（kit，非真实页面），共 16 张。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 页面清单 ============ -->
+  <section class="ov-section" id="pages">
+    <div class="sec-head"><span class="sec-no">01</span><h2>当前 APP 页面清单（可核对源码）</h2></div>
+    <p class="sec-sub">「原型画板」列点击可直接跳到 <b style="color:var(--shell-text-2)">方案 A · 暖禾</b> 对应画板；同一锚点在 B / C 版顶部 Tab 切换后同样可用。</p>
+
+    <div class="page-table-card">
+      <table class="page-table">
+        <thead>
+          <tr>
+            <th class="idx">#</th>
+            <th>界面 / 状态</th>
+            <th>形态</th>
+            <th>Compose 源码</th>
+            <th>原型画板</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="5">路由主页面 · Screen 枚举（4）</td></tr>
+
+          <tr>
+            <td class="idx">01</td>
+            <td class="pname">首页「安心药盒」<span class="sub">问候与语音引导、入库/碰一碰/药箱三大入口、库存摘要与临期提醒横幅、AI 未配置提示</span></td>
+            <td class="kind"><span class="kind-pill route">路由 HOME</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/HomeScreen.kt">HomeScreen.kt</a> <span class="ln">:43</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#home"><i>01</i>首页</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">02</td>
+            <td class="pname">录入药品<span class="sub">全屏相机取景 + 悬浮识别信息/表单双栏；保存成功后同页切换为「药板数量步进 + 连续写 NFC 标签」卡片 SavedMedicineCard</span></td>
+            <td class="kind"><span class="kind-pill route">路由 ENTRY</span></td>
+            <td class="src">
+              <a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/EntryScreen.kt">EntryScreen.kt</a> <span class="ln">:84</span><br>
+              <a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/EntryScreen.kt">SavedMedicineCard</a> <span class="ln">:480</span>
+            </td>
+            <td><div class="board-links">
+              <a class="board-chip" href="a-warm.html#entry"><i>02</i>录入·相机表单</a>
+              <a class="board-chip" href="a-warm.html#saved-tag"><i>05</i>保存·写标签</a>
+            </div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">03</td>
+            <td class="pname">碰一碰识别<span class="sub">待机空态 EmptyCard（碰标签引导）与识别结果 ResultContent（药名/效期/状态/说明书入口）两种状态</span></td>
+            <td class="kind"><span class="kind-pill route">路由 RECOGNITION</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/RecognitionScreen.kt">RecognitionScreen.kt</a> <span class="ln">:52</span></td>
+            <td><div class="board-links">
+              <a class="board-chip" href="a-warm.html#recognize-empty"><i>06</i>待机空态</a>
+              <a class="board-chip" href="a-warm.html#recognize-result"><i>07</i>药品结果</a>
+            </div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">04</td>
+            <td class="pname">我的药箱<span class="sub">横幅摘要、搜索框、状态筛选 chips、按药组聚合的药卡列表（×N 盒 + 最紧急效期）</span></td>
+            <td class="kind"><span class="kind-pill route">路由 INVENTORY</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/InventoryScreen.kt">InventoryScreen.kt</a> <span class="ln">:81</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#inventory"><i>09</i>药箱列表</a></div></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="5">页面内全屏覆盖层 · 面板 · 弹窗（9）</td></tr>
+
+          <tr>
+            <td class="idx">05</td>
+            <td class="pname">360° 视频引导采集<span class="sub">阶段停顿 + 倒计时节奏、取景质量提示、重听引导；录制中实时送帧、录完抽 6 帧权威识别</span></td>
+            <td class="kind"><span class="kind-pill overlay">全屏覆盖层</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/CaptureGuidanceOverlay.kt">CaptureGuidanceOverlay.kt</a> <span class="ln">:47</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#capture"><i>03</i>视频采集</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">06</td>
+            <td class="pname">AI 识别结果核对<span class="sub">关键帧缩略图、字段证据帧与识别依据、药品说明 Tab、低置信度字段人工确认与内联编辑</span></td>
+            <td class="kind"><span class="kind-pill overlay">全屏面板</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/RecognitionResultPanel.kt">RecognitionResultPanel.kt</a> <span class="ln">:78</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#result"><i>04</i>结果核对</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">07</td>
+            <td class="pname">药品说明书<span class="sub">AI 要点式说明书；横屏为左栏双栏布局；EntryScreen 与 RecognitionScreen 各挂载一份</span></td>
+            <td class="kind"><span class="kind-pill overlay">全屏面板</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/DrugInstructionPanel.kt">DrugInstructionPanel.kt</a> <span class="ln">:58</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#instruction"><i>08</i>说明书</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">08</td>
+            <td class="pname">药品详情<span class="sub">药组 → 批次（盒）→ 药板三层结构、入库照片墙、已贴 X/Y 板、单板补写/重写 NFC、效期快捷编辑与删除批次</span></td>
+            <td class="kind"><span class="kind-pill overlay">全屏覆盖层</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/InventoryScreen.kt">InventoryScreen.kt · MedicineDetailOverlay</a> <span class="ln">:210</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#detail"><i>10</i>药品详情</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">09</td>
+            <td class="pname">AI 识别设置<span class="sub">API Key（加密存储/不回显）、接口地址、模型选择、温度与帧数等参数、连通性测试</span></td>
+            <td class="kind"><span class="kind-pill overlay">全局弹窗</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/AiSettingsDialog.kt">AiSettingsDialog.kt</a> <span class="ln">:70</span> · 挂载于 MainActivity <span class="ln">:360</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#settings"><i>11</i>AI 设置</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">10</td>
+            <td class="pname">拍照扫码<span class="sub">相机条码/追溯码扫描框、手电筒、相册与手动输入入口</span></td>
+            <td class="kind"><span class="kind-pill overlay">全屏弹窗</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/BarcodeScanDialog.kt">BarcodeScanDialog.kt</a> <span class="ln">:50</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#scan"><i>12</i>拍照扫码</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">11</td>
+            <td class="pname">条码 / 追溯码手动输入<span class="sub">大输入框 + 数字/字母键盘友好的确认操作，扫码不可用时的兜底入口</span></td>
+            <td class="kind"><span class="kind-pill overlay">居中弹窗</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/BarcodeInputDialog.kt">BarcodeInputDialog.kt</a> <span class="ln">:42</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#barcode-input"><i>13</i>手动输入</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">12</td>
+            <td class="pname">适老大格日期选择器<span class="sub">「年 + 12 个月份大按钮」选效期（通常只到月），可切 Material3 日历选具体日期、可清除；由 ElderlyDateFormRow 触发，录入表单 / 库存编辑 / 结果内联编辑三处共用</span></td>
+            <td class="kind"><span class="kind-pill overlay">居中弹窗</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/components/ElderlyDatePicker.kt">components/ElderlyDatePicker.kt</a> <span class="ln">:110</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#date-picker"><i>14</i>日期选择</a></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">13</td>
+            <td class="pname">语音问答助手<span class="sub">ASR 聆听 → 流式大模型回答 → 分句流式 TTS 播报的连续对话右侧面板，可打断/重试/暂停；跨录入、识别、药箱三页携带上下文</span></td>
+            <td class="kind"><span class="kind-pill overlay">右侧面板</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/assistant/AssistantOverlay.kt">assistant/AssistantOverlay.kt</a> <span class="ln">:62</span></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#assistant"><i>15</i>语音助手</a></div></td>
+          </tr>
+
+          <tr class="group-row"><td colspan="5">全局组件与设计规范（不计入页面数）</td></tr>
+
+          <tr>
+            <td class="idx">◉</td>
+            <td class="pname">语音助手悬浮球<span class="sub">76dp 全局唯一入口，挂载在根 Compose 层级；360° 视频采集全屏态自动隐藏并收起会话</span></td>
+            <td class="kind"><span class="kind-pill global">全局悬浮组件</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/components/GlobalAssistantBall.kt">components/GlobalAssistantBall.kt</a> <span class="ln">:37</span></td>
+            <td><div class="board-links"><span class="board-chip muted">嵌入各画板右下角</span></div></td>
+          </tr>
+
+          <tr>
+            <td class="idx">◆</td>
+            <td class="pname">组件与状态规范陈列<span class="sub">按钮/徽章/状态环/表单/步进器/筛选 chips/四类效期状态（放心用·快到期·已过期·日期不明）药卡——原型额外整理的设计系统画板，<b>不是真实页面</b></span></td>
+            <td class="kind"><span class="kind-pill spec">设计系统</span></td>
+            <td class="src"><a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/components/HealthComponents.kt">components/HealthComponents.kt</a> · <a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/theme/ElderlyTheme.kt">theme/ElderlyTheme.kt</a></td>
+            <td><div class="board-links"><a class="board-chip" href="a-warm.html#kit"><i>16</i>组件规范</a></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 三版方案 ============ -->
+  <section class="ov-section" id="schemes">
+    <div class="sec-head"><span class="sec-no">02</span><h2>三版视觉重设计方案</h2></div>
+    <p class="sec-sub">每版都包含完全相同的 16 个画板，仅配色、字体气质、圆角/描边/阴影等组件语言不同；版本页顶部 Tab 可随时横向对比同一画板。</p>
+
+    <div class="scheme-grid">
+      <!-- A 暖禾 -->
+      <a class="scheme-card" data-s="warm" href="a-warm.html">
+        <div class="sc-preview">
+          <div class="mock" style="--p-bg:#F4EDDE;--p-surface:#FFFDF7;--p-ink:#33302a;--p-line:#e3d8bf;--p-primary:#2F7A59;--p-recognize:#33587D;--p-ok:#3C8C58;--p-warn:#AC7614;--p-bad:#BF432D;--p-font:'Noto Serif SC',serif">
+            <div class="mock-bar"><i></i><i></i><i></i></div>
+            <div class="mock-body">
+              <div class="mock-side">
+                <span class="mock-seal">药</span>
+                <span class="mock-line w85"></span><span class="mock-line w60"></span>
+                <span class="mock-btn"></span>
+              </div>
+              <div class="mock-main">
+                <span class="mock-title"></span>
+                <div class="mock-cards"><i></i><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-body">
+          <div class="sc-head"><span class="sc-letter">A</span><h3>暖禾</h3><span class="sc-en">Warm Harvest</span></div>
+          <p>暖米纸底降低大面积白屏的刺眼感，草木绿承接「安全 / 可服用」，黛蓝专属「碰一碰识别」，朱砂只留给过期与危险。衬线大标题 + 印章式徽章，营造家庭药箱的温度与可信感。</p>
+          <div class="sc-dots">
+            <i style="background:#F4EDDE" data-c="底 #F4EDDE"></i>
+            <i style="background:#FFFDF7" data-c="面 #FFFDF7"></i>
+            <i style="background:#2F7A59" data-c="主色 #2F7A59"></i>
+            <i style="background:#33587D" data-c="识别 #33587D"></i>
+            <i style="background:#AC7614" data-c="警示 #AC7614"></i>
+            <i style="background:#BF432D" data-c="危险 #BF432D"></i>
+          </div>
+          <span class="sc-link">打开 A 版 · 16 个画板 →</span>
+        </div>
+      </a>
+
+      <!-- B 清砚 -->
+      <a class="scheme-card" data-s="clinical" href="b-clinical.html">
+        <div class="sc-preview">
+          <div class="mock" style="--p-bg:#ECF1F8;--p-surface:#FFFFFF;--p-ink:#16233a;--p-line:#d8e2ef;--p-primary:#1268D6;--p-recognize:#6A48D6;--p-ok:#15945f;--p-warn:#c77a08;--p-bad:#d23b3b;--p-font:'Noto Sans SC',sans-serif">
+            <div class="mock-bar"><i></i><i></i><i></i></div>
+            <div class="mock-body">
+              <div class="mock-side">
+                <span class="mock-seal" style="border-radius:9px">药</span>
+                <span class="mock-line w85"></span><span class="mock-line w70"></span>
+                <span class="mock-btn" style="border-radius:11px"></span>
+              </div>
+              <div class="mock-main">
+                <span class="mock-title" style="border-radius:6px"></span>
+                <div class="mock-cards"><i></i><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-body">
+          <div class="sc-head"><span class="sc-letter">B</span><h3>清砚</h3><span class="sc-en">Clinical Blue</span></div>
+          <p>雾蓝灰底 + 医疗蓝主色，堇紫专属识别链路；细描边、卡片顶部状态色条、结构化键值斑马行，圆角克制、信息密度更高。整体专业、洁净、有秩序，贴近严肃医疗工具的可信气质。</p>
+          <div class="sc-dots">
+            <i style="background:#ECF1F8" data-c="底 #ECF1F8"></i>
+            <i style="background:#FFFFFF" data-c="面 #FFFFFF"></i>
+            <i style="background:#1268D6" data-c="主色 #1268D6"></i>
+            <i style="background:#6A48D6" data-c="识别 #6A48D6"></i>
+            <i style="background:#15945F" data-c="正常 #15945F"></i>
+            <i style="background:#D23B3B" data-c="危险 #D23B3B"></i>
+          </div>
+          <span class="sc-link">打开 B 版 · 16 个画板 →</span>
+        </div>
+      </a>
+
+      <!-- C 曜石 -->
+      <a class="scheme-card" data-s="dark" href="c-dark.html">
+        <div class="sc-preview">
+          <div class="mock" style="--p-bg:#0C1118;--p-surface:#161e2a;--p-ink:#e8f1f2;--p-line:#2a3646;--p-primary:#2DD4BF;--p-recognize:#A78BFA;--p-ok:#34d399;--p-warn:#fbbf24;--p-bad:#fb7185;--p-font:'Noto Sans SC',sans-serif">
+            <div class="mock-bar"><i></i><i></i><i></i></div>
+            <div class="mock-body">
+              <div class="mock-side">
+                <span class="mock-seal" style="background:linear-gradient(145deg,#5eead4,#0d9488);color:#04201d;border-radius:11px">药</span>
+                <span class="mock-line w85"></span><span class="mock-line w60"></span>
+                <span class="mock-btn" style="box-shadow:0 0 14px rgba(45,212,191,.55)"></span>
+              </div>
+              <div class="mock-main">
+                <span class="mock-title" style="background:#e8f1f2"></span>
+                <div class="mock-cards"><i></i><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-body">
+          <div class="sc-head"><span class="sc-letter">C</span><h3>曜石</h3><span class="sc-en">Obsidian Glass</span></div>
+          <p>深色硬件屏基调：曜石黑底 + 青玉主色 + 堇紫识别色，深色玻璃悬浮层与克制的辉光状态。适合药盒智慧屏常亮、夜间与相机叠加场景，照片和彩色药盒在深底上更突出，续航与眩光也更友好。</p>
+          <div class="sc-dots">
+            <i style="background:#0C1118" data-c="底 #0C1118"></i>
+            <i style="background:#161E2A" data-c="面 #161E2A"></i>
+            <i style="background:#2DD4BF" data-c="主色 #2DD4BF"></i>
+            <i style="background:#A78BFA" data-c="识别 #A78BFA"></i>
+            <i style="background:#FBBF24" data-c="警示 #FBBF24"></i>
+            <i style="background:#FB7185" data-c="危险 #FB7185"></i>
+          </div>
+          <span class="sc-link">打开 C 版 · 16 个画板 →</span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ 横向对比 ============ -->
+  <section class="ov-section" id="compare">
+    <div class="sec-head"><span class="sec-no">03</span><h2>三版横向对比与评审建议</h2></div>
+    <p class="sec-sub">三版都遵守同一套适老底线：正文大字号、主按钮高 ≥48、触控目标 ≥44、四类效期状态色全局一致；差异在情绪调性与组件语言。</p>
+
+    <div class="cmp-card" style="margin-bottom:16px">
+      <table class="cmp">
+        <thead>
+          <tr><th>维度</th><th class="c-warm">A · 暖禾</th><th class="c-clinical">B · 清砚</th><th class="c-dark">C · 曜石</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>情绪调性</th>
+            <td class="c-warm">家庭、温度、纸感、可亲近</td>
+            <td class="c-clinical">专业、洁净、秩序、可信</td>
+            <td class="c-dark">科技、沉浸、克制、硬件感</td>
+          </tr>
+          <tr>
+            <th>底色 / 主色</th>
+            <td><code>#F4EDDE</code> 暖米纸 / <code>#2F7A59</code> 草木绿</td>
+            <td><code>#ECF1F8</code> 雾蓝灰 / <code>#1268D6</code> 医疗蓝</td>
+            <td><code>#0C1118</code> 曜石黑 / <code>#2DD4BF</code> 青玉</td>
+          </tr>
+          <tr>
+            <th>识别专属色</th>
+            <td><code>#33587D</code> 黛蓝（碰一碰 / AI）</td>
+            <td><code>#6A48D6</code> 堇紫（碰一碰 / AI）</td>
+            <td><code>#A78BFA</code> 堇紫 + 青玉辉光</td>
+          </tr>
+          <tr>
+            <th>形态语言</th>
+            <td>卡片 R26 / 控件 R17、衬线大标题、印章式方徽章、柔和暖阴影</td>
+            <td>卡片 R20 / 控件 R14、细描边、顶部状态色条、键值斑马行</td>
+            <td>大圆角深色玻璃层、半透明描边、主按钮/徽章轻辉光</td>
+          </tr>
+          <tr>
+            <th>更适合</th>
+            <td>白天客厅环境、希望老人觉得「像家里的小药箱」、弱化医疗焦虑</td>
+            <td>强调用药安全的专业感、未来与后台/网页看板视觉体系统一</td>
+            <td>药盒智慧屏常亮、夜间/暗光环境、大量相机取景与照片展示</td>
+          </tr>
+          <tr>
+            <th>主要取舍</th>
+            <td>暖色大面积使用时需控制黄调，状态色对比度需逐屏验收</td>
+            <td>个性相对克制，需要靠插画/图标细节建立品牌记忆</td>
+            <td>白天强光下深底反光与对比需真机验证；适老字号字重需上调</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note-grid">
+      <div class="note-card">
+        <h3>🧭 建议评审顺序</h3>
+        <ol>
+          <li>先在本页确认 <b>13 个界面的清单与命名</b> 是否完整（尤其写 NFC 标签、说明书两个状态）。</li>
+          <li>进入任意一版，用顶部 <b>子导航</b> 顺序浏览 16 张画板，再用顶部 <b>A / B / C Tab</b> 对同一画板横向切换，重点对比 <b>01 首页、02 录入、04 结果核对、09 药箱、10 详情、15 语音助手</b> 六个高频/复杂屏。</li>
+          <li>选定一个主方向（也可以指定「A 的调性 + B 的键值排版」这类混合意见），再针对选定方向细化间距、字号、图标与真机适配。</li>
+          <li>方向确认后才进入 Android Compose 落地；本轮 <b>不修改 device/ 任何代码、不提交 Git</b>。</li>
+        </ol>
+      </div>
+      <div class="note-card">
+        <h3>📌 原型说明</h3>
+        <ul>
+          <li><span class="dotmark">·</span> 画板固定 <b>1280×600</b>（约 2.13:1 横屏），按窗口宽度等比缩放。</li>
+          <li><span class="dotmark">·</span> 药品名、效期、厂家、日志等均为<b>演示数据</b>，文案结构取自现有源码。</li>
+          <li><span class="dotmark">·</span> 相机画面、药盒、条码、照片均为 <b>CSS / SVG 示意</b>，非真实截图。</li>
+          <li><span class="dotmark">·</span> 三版共用 <code>assets/screens.js</code> 与 <code>screens.css</code>，主题 Token 分离在 <code>theme-*.css</code>，选定后便于翻译为 Compose 主题。</li>
+          <li><span class="dotmark">·</span> 直接双击 HTML 或用任意静态服务器均可打开，无外部 JS 依赖（仅 Google 字体，离线时回退系统黑体）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="ov-footer">
+    <div>
+      MediTag · 家庭药品管理智能药箱 Agent — UI 重设计评审原型（2026-12-22）<br>
+      页面事实来源：<a href="file:///Users/leven/Workspace/meditag/device/app/src/main/java/com/meditag/app/MainActivity.kt">device/app/.../MainActivity.kt</a> 与 <a href="file:///Users/leven/Workspace/meditag/device/presentation/src/main/java/com/meditag/presentation/">device/presentation/.../presentation/</a>
+    </div>
+    <div>
+      原型目录：<a href="a-warm.html">prototype/redesign-20261222/</a><br>
+      方案入口：<a href="a-warm.html">A 暖禾</a> · <a href="b-clinical.html">B 清砚</a> · <a href="c-dark.html">C 曜石</a>
+    </div>
+  </footer>
+
+</main>
+
+</body>
+</html>
