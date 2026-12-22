@@ -25,9 +25,9 @@ class ReadTaggedMedicine(
         today: LocalDate = LocalDate.now(),
     ): RecognitionResult {
         val raw = rawTagContent.trim()
-        if (raw.isEmpty()) throw MedicineRepositoryException(EMPTY_TAG_MESSAGE)
+        if (raw.isEmpty()) throw TagContentException(TagTapIssue.EMPTY, EMPTY_TAG_MESSAGE)
         val payload = NfcMedicinePayload.decode(raw)
-            ?: throw MedicineRepositoryException(NOT_MEDI_TAG_MESSAGE)
+            ?: throw TagContentException(TagTapIssue.UNSUPPORTED, NOT_MEDI_TAG_MESSAGE)
         val local = tagUid?.trim()?.takeIf { it.isNotEmpty() }?.let { uid ->
             repository.resolveByTagUid(uid)
         }
@@ -50,6 +50,9 @@ class ReadTaggedMedicine(
             traceCode = payload.traceCode,
             boardLabel = payload.boardLabel,
             status = calculateExpiry(payload.expiryDate, today),
+            matchedDrugId = local?.drug?.id,
+            matchedPackId = local?.pack?.id,
+            matchedBoardId = local?.board?.id,
             matchedLocal = local != null,
             otherPackCount = otherPackCount,
             totalBoardCount = totalBoardCount,
@@ -86,6 +89,10 @@ class ReadTaggedMedicine(
         val traceCode: String? = null,
         val boardLabel: String? = null,
         val status: ExpiryStatus,
+        /** 按 UID 命中的本地药组/批次/药板 id；未命中为 null（不一致重写直达对应药板用）。 */
+        val matchedDrugId: String? = null,
+        val matchedPackId: String? = null,
+        val matchedBoardId: String? = null,
         /** 是否按标签 UID 在本地档案里定位到了药板。 */
         val matchedLocal: Boolean = false,
         /** 同药其他盒数（不含当前这盒）。 */
@@ -103,3 +110,18 @@ class ReadTaggedMedicine(
         const val NOT_MEDI_TAG_MESSAGE = "这不是 MediTag 药品标签，请确认贴的是我们的标签"
     }
 }
+
+/** 碰一碰时标签本身的可读分类：驱动识别页给出对应的一键分流动作。 */
+enum class TagTapIssue {
+    /** 空白标签（NDEF 文本为空）：可直接走「录入新药并写标签」。 */
+    EMPTY,
+
+    /** 有内容但不是 MediTag 自包含载荷（外来标签）：确认覆盖后同样可录入并写标。 */
+    UNSUPPORTED,
+}
+
+/** 标签内容无法识别为药品载荷时抛出，携带 [issue] 供上层渲染分流按钮。 */
+class TagContentException(
+    val issue: TagTapIssue,
+    message: String,
+) : MedicineRepositoryException(message)

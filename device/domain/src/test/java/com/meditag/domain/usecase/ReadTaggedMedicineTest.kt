@@ -8,7 +8,6 @@ import com.meditag.domain.model.Pack
 import com.meditag.domain.model.TaggedMedicine
 import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.MedicineRepository
-import com.meditag.domain.repository.MedicineRepositoryException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +80,9 @@ class ReadTaggedMedicineTest {
         val result = ReadTaggedMedicine(repository)(PAYLOAD, tagUid = "04A1B2C3", today = today)
 
         assertTrue(result.matchedLocal)
+        assertEquals("d1", result.matchedDrugId)
+        assertEquals("p1", result.matchedPackId)
+        assertEquals("b1", result.matchedBoardId)
         assertEquals(1, result.otherPackCount)
         assertEquals(4, result.totalBoardCount)
         assertEquals(2, result.boundBoardCount)
@@ -119,23 +121,25 @@ class ReadTaggedMedicineTest {
     }
 
     @Test
-    fun `blank tag content gives explicit empty tag message`() = runBlocking {
+    fun `blank tag content gives explicit empty tag issue`() = runBlocking {
         try {
             ReadTaggedMedicine(FakeRepository())("   ", today = today)
             fail("空标签应报错")
-        } catch (e: MedicineRepositoryException) {
+        } catch (e: TagContentException) {
+            assertEquals(TagTapIssue.EMPTY, e.issue)
             assertEquals(ReadTaggedMedicine.EMPTY_TAG_MESSAGE, e.message)
         }
     }
 
     @Test
-    fun `legacy uid text is rejected as non MediTag tag without uid lookup`() = runBlocking {
+    fun `legacy uid text is rejected as unsupported tag without uid lookup`() = runBlocking {
         val repository = FakeRepository()
 
         try {
             ReadTaggedMedicine(repository)("04A1B2C3", tagUid = "04A1B2C3", today = today)
             fail("旧版纯 UID 标签应被拒绝")
-        } catch (e: MedicineRepositoryException) {
+        } catch (e: TagContentException) {
+            assertEquals(TagTapIssue.UNSUPPORTED, e.issue)
             assertEquals(ReadTaggedMedicine.NOT_MEDI_TAG_MESSAGE, e.message)
         }
         assertEquals("不再做 UID 反查兜底", 0, repository.resolveCalls)

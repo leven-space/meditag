@@ -203,7 +203,12 @@ class InventoryViewModelTest {
         viewModel.openDetail("d1")
         assertEquals("d1", viewModel.uiState.value.selected?.drug?.id)
         assertEquals(
-            listOf("/tmp/media/medicines/p1/front_photo-1.jpg"),
+            listOf(
+                InventoryPhoto(
+                    relativePath = "media/medicines/p1/front_photo-1.jpg",
+                    absolutePath = "/tmp/media/medicines/p1/front_photo-1.jpg",
+                ),
+            ),
             viewModel.uiState.value.photosByPackId["p1"],
         )
 
@@ -332,6 +337,68 @@ class InventoryViewModelTest {
     }
 
     @Test
+    fun `quick edit from card opens most urgent pack in edit mode`() {
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "多盒药")),
+            packs = listOf(
+                pack("p1", "d1", "2028-06"),
+                pack("p2", "d1", "2026-11"),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+
+        viewModel.quickEdit("d1")
+
+        val state = viewModel.uiState.value
+        assertEquals("d1", state.selected?.drug?.id)
+        assertEquals("p2", state.selectedPackId)
+        assertEquals("p2", state.editingPackId)
+    }
+
+    @Test
+    fun `expiry edit with bound boards prompts and rewrite queue advances board by board`() {
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "标签药")),
+            packs = listOf(
+                pack("p1", "d1", "2027-06").copy(
+                    boards = listOf(
+                        Board(id = "b1", index = 1, nfcUid = "UID-1"),
+                        Board(id = "b2", index = 2, nfcUid = "UID-2"),
+                    ),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+        viewModel.openDetail("d1")
+
+        viewModel.startEdit("p1")
+        viewModel.updateDraft(viewModel.uiState.value.draft.copy(expiryDate = "2028-12"))
+        viewModel.saveEdit()
+
+        var state = viewModel.uiState.value
+        assertEquals("p1", state.rewritePromptPackId)
+        assertTrue(state.detailMessage.orEmpty().contains("标签"))
+
+        viewModel.startRewriteQueue("p1")
+        state = viewModel.uiState.value
+        assertTrue(state.awaitingTagWrite)
+        assertEquals("b1", state.writingBoardId)
+
+        viewModel.onTagWritten(tagUid = "UID-1", written = true)
+        state = viewModel.uiState.value
+        assertTrue("第一块成功后自动进入第二块", state.awaitingTagWrite)
+        assertEquals("b2", state.writingBoardId)
+
+        viewModel.onTagWritten(tagUid = "UID-2-NEW", written = true)
+        state = viewModel.uiState.value
+        assertFalse("全部重写后结束等待", state.awaitingTagWrite)
+        assertNull(state.rewriteQueuePackId)
+        assertNull(state.rewritePromptPackId)
+        assertTrue(state.tagWriteMessage.orEmpty().contains("全部"))
+        assertEquals(2, repository.bound.size)
+    }
+
+    @Test
     fun `tag write failure surfaces reason and stops awaiting`() {
         val repository = FakeRepository(
             drugs = listOf(drug("d1", "标签药")),
@@ -348,6 +415,115 @@ class InventoryViewModelTest {
         assertFalse(state.awaitingTagWrite)
         assertEquals("标签容量不够，请换大容量标签（NTAG215/216）", state.tagWriteError)
         assertTrue(repository.bound.isEmpty())
+    }
+
+    @Test
+    fun `external board write opens detail selects pack and arms exact board`() {
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "标签药")),
+            packs = listOf(
+                pack("p1", "d1", "2027-06").copy(
+                    boards = listOf(Board("b1", 1, "UID-1"), Board("b2", 2, null)),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+
+        viewModel.startExternalBoardWrite("d1", "p1", "b2")
+
+        val state = viewModel.uiState.value
+        assertEquals("d1", state.selected?.drug?.id)
+        assertEquals("p1", state.selectedPackId)
+        assertTrue(state.awaitingTagWrite)
+        assertEquals("p1", state.writingPackId)
+        assertEquals("b2", state.writingBoardId)
+    }
+
+    @Test
+    fun `external write to missing board is ignored without arming`() {
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "标签药")),
+            packs = listOf(
+                pack("p1", "d1", "2027-06").copy(boards = listOf(Board("b1", 1, "UID-1"))),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+
+        viewModel.startExternalBoardWrite("d1", "p1", "b-missing")
+
+        val state = viewModel.uiState.value
+        assertNull(state.selected)
+        assertFalse(state.awaitingTagWrite)
+        assertNull(state.writingBoardId)
+    }
+
+    @Test
+    fun `photo viewer delete removes photo via repository closes viewer and reloads`() {
+        val firstPath = "media/medicines/p1/front_photo-1.jpg"
+        val secondPath = "media/medicines/p1/back_photo-2.jpg"
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "照片药")),
+            packs = listOf(
+                pack(
+                    id = "p1",
+                    drugId = "d1",
+                    expiryDate = "2027-06",
+                    photos = listOf(
+                        MedicinePhotoRef(id = "photo-1", face = MedicineFace.FRONT, relativePath = firstPath),
+                        MedicinePhotoRef(id = "photo-2", face = MedicineFace.BACK, relativePath = secondPath),
+                    ),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+        viewModel.openDetail("d1")
+        viewModel.openPhotoViewer("p1", firstPath)
+        assertEquals("p1", viewModel.uiState.value.photoViewerPackId)
+
+        viewModel.deleteViewedPhoto()
+
+        assertEquals(listOf("p1" to firstPath), repository.deletedPhotos)
+        val state = viewModel.uiState.value
+        assertNull(state.photoViewerPackId)
+        assertNull(state.photoViewerPath)
+        assertFalse(state.photoBusy)
+        assertEquals("照片已删除", state.detailMessage)
+        assertEquals(
+            listOf(secondPath),
+            state.photosByPackId["p1"]?.map { it.relativePath },
+        )
+    }
+
+    @Test
+    fun `set cover reorders viewed photo to first and keeps viewer open`() {
+        val firstPath = "media/medicines/p1/front_photo-1.jpg"
+        val secondPath = "media/medicines/p1/back_photo-2.jpg"
+        val repository = FakeRepository(
+            drugs = listOf(drug("d1", "封面药")),
+            packs = listOf(
+                pack(
+                    id = "p1",
+                    drugId = "d1",
+                    expiryDate = "2027-06",
+                    photos = listOf(
+                        MedicinePhotoRef(id = "photo-1", face = MedicineFace.FRONT, relativePath = firstPath),
+                        MedicinePhotoRef(id = "photo-2", face = MedicineFace.BACK, relativePath = secondPath),
+                    ),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository)
+        viewModel.openDetail("d1")
+        viewModel.openPhotoViewer("p1", secondPath)
+
+        viewModel.setViewedPhotoCover()
+
+        assertEquals(listOf("p1" to secondPath), repository.coverRequests)
+        val state = viewModel.uiState.value
+        assertEquals(secondPath, state.photosByPackId["p1"]?.first()?.relativePath)
+        assertEquals("查看器保持打开", secondPath, state.photoViewerPath)
+        assertFalse(state.photoBusy)
+        assertEquals("已设为封面", state.detailMessage)
     }
 
     private fun createViewModel(repository: MedicineRepository) = InventoryViewModel(
@@ -383,6 +559,8 @@ class InventoryViewModelTest {
         val packItems = packs.toMutableList()
         val deleted = mutableListOf<String>()
         val bound = mutableListOf<Triple<String, String, String>>()
+        val deletedPhotos = mutableListOf<Pair<String, String>>()
+        val coverRequests = mutableListOf<Pair<String, String>>()
         var loadCalls = 0
 
         override suspend fun loadLibrary(): MedicineLibrary {
@@ -442,5 +620,28 @@ class InventoryViewModelTest {
         override suspend fun resolvePhotoPath(relativePath: String): String? = "/tmp/$relativePath"
 
         override suspend fun resolveByTagUid(uid: String): TaggedMedicine? = error("不应触发")
+
+        override suspend fun deletePackPhoto(packId: String, relativePath: String) {
+            deletedPhotos += packId to relativePath
+            check(packItems.any { it.id == packId }) { "pack 不存在: $packId" }
+            packItems.replaceAll {
+                if (it.id == packId) {
+                    it.copy(photos = it.photos.filterNot { photo -> photo.relativePath == relativePath })
+                } else {
+                    it
+                }
+            }
+        }
+
+        override suspend fun setPackPhotoCover(packId: String, relativePath: String): Pack {
+            coverRequests += packId to relativePath
+            val existing = packItems.first { it.id == packId }
+            val target = existing.photos.first { it.relativePath == relativePath }
+            val reordered = listOf(target) +
+                existing.photos.filterNot { it.relativePath == relativePath }
+            val updated = existing.copy(photos = reordered)
+            packItems.replaceAll { if (it.id == packId) updated else it }
+            return updated
+        }
     }
 }

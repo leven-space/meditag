@@ -76,6 +76,19 @@ class LocalMedicineRepository @Inject constructor(
         store.resolvePhotoFile(relativePath)?.takeIf { it.exists() }?.absolutePath
     }.getOrNull()
 
+    override suspend fun deletePackPhoto(packId: String, relativePath: String) {
+        guarded("照片删除失败，请重试") {
+            store.deletePackPhoto(packId, relativePath)
+                ?: throw MedicineRepositoryException("找不到要删除照片的药盒")
+        }
+    }
+
+    override suspend fun setPackPhotoCover(packId: String, relativePath: String): Pack =
+        guarded("封面设置失败，请重试") {
+            store.setPackPhotoCover(packId, relativePath)
+                ?: throw MedicineRepositoryException("找不到要设置封面的药盒")
+        }
+
     /** 统一异常包装：保留取消异常与已包装的领域异常，其余（含索引损坏）转成面向老人的可读提示。 */
     private suspend fun <T> guarded(message: String, block: suspend () -> T): T = try {
         block()

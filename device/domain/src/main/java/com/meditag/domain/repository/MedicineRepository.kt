@@ -47,10 +47,20 @@ interface MedicineRepository {
 
     /** 把档案里的照片相对路径解析为本机绝对路径；越界或文件缺失返回 null。 */
     suspend fun resolvePhotoPath(relativePath: String): String? = null
+
+    /** 删除某盒中的一张入库照片：同时删除本机文件与档案引用；路径不属于该盒时抛异常。 */
+    suspend fun deletePackPhoto(packId: String, relativePath: String) {
+        throw MedicineRepositoryException("本机暂不支持删除照片")
+    }
+
+    /** 把指定照片移到该盒照片列表首位（作为封面）；未知路径抛异常。 */
+    suspend fun setPackPhotoCover(packId: String, relativePath: String): Pack {
+        throw MedicineRepositoryException("本机暂不支持设置封面")
+    }
 }
 
 /** 本地访问失败（存储异常/校验失败），上层据此显示可读提示。 */
-class MedicineRepositoryException(
+open class MedicineRepositoryException(
     message: String,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)

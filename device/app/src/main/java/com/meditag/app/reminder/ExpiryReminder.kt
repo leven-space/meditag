@@ -12,79 +12,116 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.meditag.app.MainActivity
 import com.meditag.app.R
+import com.meditag.domain.repository.GeneralSettingsRepository
 import com.meditag.domain.repository.MedicineRepository
+import com.meditag.domain.repository.ReminderScheduler
 import com.meditag.domain.usecase.BuildExpiryReminderNotice
 import com.meditag.domain.usecase.QueryMedicineInventory
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
+import javax.inject.Singleton
 
-/** 临期/过期本地提醒：每天上午 9 点检查一次，有风险药品才发通知（点开直达「我的药箱」）。 */
-object ExpiryReminderScheduler {
+/**
+ * 临期/过期本地提醒调度（[ReminderScheduler] 的 Android 实现）：
+ * 每天在用户设置的时刻（默认 09:00）检查一次，有风险药品才发通知；
+ * 设置页关闭提醒时取消已排闹钟。闹钟用 setAndAllowWhileIdle，Doze 下允许一次延迟唤醒。
+ */
+@Singleton
+class AndroidReminderScheduler @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsRepository: GeneralSettingsRepository,
+    private val medicineRepository: MedicineRepository,
+) : ReminderScheduler {
 
-    private const val REMINDER_REQUEST_CODE = 4201
-    private const val REMINDER_HOUR = 9
-
-    fun schedule(context: Context) {
+    override fun reschedule() {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val intent = Intent(context, ExpiryReminderReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            REMINDER_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val triggerAt = nextReminderTime()
+        val pendingIntent = buildPendingIntent()
+        val settings = settingsRepository.load().sanitized()
+        if (!settings.reminderEnabled) {
+            alarmManager.cancel(pendingIntent)
+            return
+        }
+        val triggerAt = nextReminderTime(settings.reminderHour, settings.reminderMinute)
         runCatching {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         }
     }
 
-    private fun nextReminderTime(): Long {
+    override suspend fun runExpiryCheckAndNotify(): Boolean {
+        return try {
+            val inventory = QueryMedicineInventory(medicineRepository)()
+            val text = BuildExpiryReminderNotice()(inventory.summary)
+            if (text != null) {
+                ReminderNotifications.notifyExpiry(context.applicationContext, text)
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            // 读取失败不打扰用户；下一天的闹钟继续调度
+            false
+        }
+    }
+
+    private fun buildPendingIntent(): PendingIntent {
+        val intent = Intent(context, ExpiryReminderReceiver::class.java)
+        return PendingIntent.getBroadcast(
+            context,
+            REMINDER_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun nextReminderTime(hour: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val target = (now.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, REMINDER_HOUR)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
         if (!target.after(now)) target.add(Calendar.DAY_OF_YEAR, 1)
         return target.timeInMillis
     }
+
+    private companion object {
+        const val REMINDER_REQUEST_CODE = 4201
+    }
 }
 
 @AndroidEntryPoint
 class ExpiryReminderReceiver : BroadcastReceiver() {
 
-    @Inject lateinit var medicineRepository: MedicineRepository
+    @Inject lateinit var scheduler: ReminderScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val inventory = QueryMedicineInventory(medicineRepository)()
-                val text = BuildExpiryReminderNotice()(inventory.summary)
-                if (text != null) {
-                    ReminderNotifications.notifyExpiry(context.applicationContext, text)
-                }
-            } catch (_: Exception) {
-                // 读取失败不打扰用户；下一天的闹钟继续调度
+                scheduler.runExpiryCheckAndNotify()
             } finally {
-                ExpiryReminderScheduler.schedule(context.applicationContext)
+                scheduler.reschedule()
                 pendingResult.finish()
             }
         }
     }
 }
 
-/** 开机后重建每日提醒闹钟（AlarmManager 闹钟在重启后会被清空）。 */
+/** 开机后按用户设置重建每日提醒闹钟（AlarmManager 闹钟在重启后会被清空）。 */
+@AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
+
+    @Inject lateinit var scheduler: ReminderScheduler
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            ExpiryReminderScheduler.schedule(context.applicationContext)
+            scheduler.reschedule()
         }
     }
 }

@@ -11,6 +11,7 @@ coroutines = "1.9.0"
 hilt = "2.52"
 retrofit = "2.11.0"
 zxing = "4.3.0"
+opencv = "4.13.0"
 okhttp = "4.12.0"
 securityCrypto = "1.0.0"
 serialization = "1.7.3"
@@ -46,6 +47,8 @@ retrofit-converter-kotlinx = { group = "com.squareup.retrofit2", name = "convert
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 zxing-android-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxing" }
+# 主体动态追踪：LK 金字塔光流 + RANSAC 相似变换（Apache-2.0，主包已含 video 模块，无需 contrib）
+opencv = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit-ext = { group = "androidx.test.ext", name = "junit", version.ref = "junitExt" }
 

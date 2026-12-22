@@ -88,37 +88,6 @@ object RecognitionResultText {
     fun referencedFrameIndexes(fields: List<AnnotatedField>): Set<Int> =
         fields.mapNotNull { it.frameIndex }.toSet()
 
-    /** 进入结果页时的语音播报摘要：药名、生产日期、有效期（关键信息），并说明依据来源。 */
-    fun spokenSummary(
-        name: String,
-        productionDate: String,
-        expiryDate: String,
-        frames: List<EntryViewModel.CapturedPhoto>,
-    ): String {
-        val source = when {
-            frames.isEmpty() -> ""
-            isVideoFrames(frames) -> "根据视频 ${frames.size} 个关键帧，"
-            else -> "根据 ${frames.size} 张照片，"
-        }
-        val details = buildList {
-            name.trim().takeIf { it.isNotEmpty() }?.let { add("药名：$it") }
-            productionDate.trim().takeIf { it.isNotEmpty() }?.let { add("生产日期 ${speakableDate(it)}") }
-            expiryDate.trim().takeIf { it.isNotEmpty() }?.let { add("有效期到 ${speakableDate(it)}") }
-        }
-        if (details.isEmpty()) return "识别完成。${source}请核对药品信息。"
-        return "识别完成。$source${details.joinToString("，")}。请核对关键信息。"
-    }
-
-    /** 日期口语化：2027-03 → 2027 年 3 月；非法格式原样返回，不编造。 */
-    fun speakableDate(raw: String): String {
-        val text = raw.trim()
-        val match = YEAR_MONTH.matchEntire(text) ?: return text
-        val month = match.groupValues[2].toIntOrNull() ?: return text
-        return "${match.groupValues[1]} 年 $month 月"
-    }
-
     private fun formatSeconds(ms: Long): String =
         String.format(Locale.US, "%.1f 秒", ms / 1000.0)
-
-    private val YEAR_MONTH = Regex("""^(\d{4})-(\d{1,2})(?:-\d{1,2})?$""")
 }

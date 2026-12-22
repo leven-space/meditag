@@ -10,8 +10,7 @@ import org.junit.Test
 /**
  * 识别结果页纯逻辑守门测试：
  * 1. 字段 → 证据帧（AI 标注）映射与越界丢弃；
- * 2. 视频关键帧/相册照片的来源说明与横幅；
- * 3. 语音播报摘要包含药名、口语化日期与依据关键帧数量。
+ * 2. 视频关键帧/相册照片的来源说明与横幅。
  */
 class RecognitionResultTextTest {
 
@@ -86,38 +85,7 @@ class RecognitionResultTextTest {
     }
 
     @Test
-    fun `spoken summary reads key info with video source and spoken dates`() {
-        val summary = RecognitionResultText.spokenSummary(
-            name = "阿托伐他汀钙片",
-            productionDate = "2025-03",
-            expiryDate = "2027-03",
-            frames = videoFrames,
-        )
-
-        assertEquals(
-            "识别完成。根据视频 2 个关键帧，药名：阿托伐他汀钙片，生产日期 2025 年 3 月，有效期到 2027 年 3 月。请核对关键信息。",
-            summary,
-        )
-    }
-
-    @Test
-    fun `spoken summary handles photos and missing fields honestly`() {
-        val photos = listOf(EntryViewModel.CapturedPhoto(MedicineFace.FRONT, byteArrayOf(1)))
-        assertEquals(
-            "识别完成。根据 1 张照片，药名：布洛芬。请核对关键信息。",
-            RecognitionResultText.spokenSummary("布洛芬", "", "", photos),
-        )
-        assertEquals(
-            "识别完成。根据视频 2 个关键帧，请核对药品信息。",
-            RecognitionResultText.spokenSummary("", "", "", videoFrames),
-        )
-    }
-
-    @Test
-    fun `speakable date formats year month and leaves invalid text untouched`() {
-        assertEquals("2027 年 3 月", RecognitionResultText.speakableDate("2027-03"))
-        assertEquals("2025 年 12 月", RecognitionResultText.speakableDate("2025-12-31"))
-        assertEquals("24个月", RecognitionResultText.speakableDate("24个月"))
+    fun `video frame detection distinguishes frames from photos`() {
         assertTrue(RecognitionResultText.isVideoFrames(videoFrames))
         assertTrue(!RecognitionResultText.isVideoFrames(listOf(EntryViewModel.CapturedPhoto(MedicineFace.FRONT, byteArrayOf(1)))))
     }

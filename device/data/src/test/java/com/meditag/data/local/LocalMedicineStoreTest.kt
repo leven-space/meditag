@@ -193,6 +193,63 @@ class LocalMedicineStoreTest {
     }
 
     @Test
+    fun `delete pack photo removes file and index reference atomically`() = runBlocking {
+        val (store, _) = newStore()
+        val saved = store.registerPack(
+            input("删图药"),
+            listOf(
+                MedicinePhoto(MedicineFace.FRONT, jpeg(10)),
+                MedicinePhoto(MedicineFace.BACK, jpeg(11)),
+            ),
+        )
+        val firstPath = saved.pack.photos[0].relativePath
+        val secondPath = saved.pack.photos[1].relativePath
+        val firstFile = store.resolvePhotoFile(firstPath)!!
+        assertTrue(firstFile.exists())
+
+        val updated = store.deletePackPhoto(saved.pack.id, firstPath)
+
+        assertEquals(listOf(secondPath), updated?.photos?.map { it.relativePath })
+        assertFalse("照片文件应一并删除", firstFile.exists())
+        assertNull(store.resolvePhotoFile(firstPath))
+        val reloaded = store.loadLibrary().packs.single()
+        assertEquals(listOf(secondPath), reloaded.photos.map { it.relativePath })
+
+        // 不属于该盒的路径被拒绝，索引不变
+        assertThrows(IOException::class.java) {
+            runBlocking { store.deletePackPhoto(saved.pack.id, "media/medicines/other/x.jpg") }
+        }
+        assertEquals(1, store.loadLibrary().packs.single().photos.size)
+        assertNull(store.deletePackPhoto("missing-pack", secondPath))
+    }
+
+    @Test
+    fun `set pack photo cover moves photo to first and persists ordering`() = runBlocking {
+        val (store, _) = newStore()
+        val saved = store.registerPack(
+            input("封面药"),
+            listOf(
+                MedicinePhoto(MedicineFace.FRONT, jpeg(12)),
+                MedicinePhoto(MedicineFace.BACK, jpeg(13)),
+            ),
+        )
+        val firstPath = saved.pack.photos[0].relativePath
+        val secondPath = saved.pack.photos[1].relativePath
+
+        val updated = store.setPackPhotoCover(saved.pack.id, secondPath)
+
+        assertEquals(listOf(secondPath, firstPath), updated?.photos?.map { it.relativePath })
+        assertEquals(
+            listOf(secondPath, firstPath),
+            store.loadLibrary().packs.single().photos.map { it.relativePath },
+        )
+        assertThrows(IOException::class.java) {
+            runBlocking { store.setPackPhotoCover(saved.pack.id, "media/medicines/missing.jpg") }
+        }
+        assertNull(store.setPackPhotoCover("missing-pack", secondPath))
+    }
+
+    @Test
     fun `update pack keeps photos and boards while persisting drug and pack edits`() = runBlocking {
         val (store, _) = newStore()
         val saved = store.registerPack(input("旧药名", expiry = "2027-03"), listOf(MedicinePhoto(MedicineFace.FRONT, jpeg(7))))

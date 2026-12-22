@@ -77,7 +77,7 @@ fun HomeScreen(
             )
             HomeActionCard(
                 modifier = Modifier.weight(1f),
-                badgeColor = ElderlyColors.Rose,
+                badgeColor = ElderlyColors.Recognize,
                 glyph = HealthGlyph.Contactless,
                 title = "识别药品",
                 subtitle = "药盒碰一下，马上知道是什么药、能不能吃",

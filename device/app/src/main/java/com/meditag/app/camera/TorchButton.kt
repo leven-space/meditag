@@ -39,7 +39,7 @@ internal fun TorchButton(
         modifier = modifier
             .height(48.dp)
             .background(
-                if (hasFlash && torchOn) Color(0xFF4F46E5) else Color.Black.copy(alpha = 0.62f),
+                if (hasFlash && torchOn) Color(0xFF1268D6) else Color.Black.copy(alpha = 0.62f),
                 CircleShape,
             )
             .clickable(enabled = hasFlash, onClick = onToggle)

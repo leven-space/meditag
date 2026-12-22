@@ -12,6 +12,7 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.Result
 import com.google.zxing.common.HybridBinarizer
+import com.meditag.domain.scan.BarcodePointGeometry
 import com.meditag.domain.scan.BarcodeResult
 import com.meditag.domain.scan.TraceCodeDetector
 import javax.inject.Inject
@@ -75,7 +76,9 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
                     0, 0, currentWidth, currentHeight,
                     false,
                 )
-                decodeOnce(reader, source)?.let { return classify(it) }
+                decodeOnce(reader, source)?.let { decoded ->
+                    return classifyLuma(decoded, rotation, currentWidth, currentHeight)
+                }
                 if (rotation < ROTATIONS - 1) {
                     val rotated = rotateLumaClockwise(current, currentWidth, currentHeight)
                     current = rotated.first
@@ -107,6 +110,27 @@ class ZxingBarcodeScanner @Inject constructor() : BarcodeScanner {
     private fun classify(result: Result): BarcodeResult? {
         val text = result.text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return TraceCodeDetector.classify(text, result.barcodeFormat?.name.orEmpty())
+    }
+
+    /**
+     * 实时帧解码分类：在 [classify] 基础上，把 ZXing 角点从「旋转后位图」反变换回原始分析帧
+     * 并归一化，供主体种子/动态框纠偏使用。
+     */
+    private fun classifyLuma(
+        result: Result,
+        rotation: Int,
+        rotatedWidth: Int,
+        rotatedHeight: Int,
+    ): BarcodeResult? {
+        val base = classify(result) ?: return null
+        val rawPoints = result.resultPoints?.map { it.x to it.y }.orEmpty()
+        val points = BarcodePointGeometry.unrotateNormalize(
+            points = rawPoints,
+            rotatedWidth = rotatedWidth,
+            rotatedHeight = rotatedHeight,
+            rotations = rotation,
+        )
+        return base.copy(points = points)
     }
 
     private fun decodeDownsampled(jpeg: ByteArray): Bitmap? {

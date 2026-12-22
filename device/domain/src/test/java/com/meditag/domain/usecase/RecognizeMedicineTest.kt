@@ -136,10 +136,10 @@ class RecognizeMedicineTest {
         }
         val useCase = RecognizeMedicine(repo, minConfidence = threshold)
 
-        val result = useCase.recognizeByImage(MedicineFace.entries.map { MedicinePhoto(it, byteArrayOf(it.ordinal.toByte())) })
+        val result = useCase.recognizeByImage(MedicineFace.GUIDED_FACES.map { MedicinePhoto(it, byteArrayOf(it.ordinal.toByte())) })
 
         assertEquals("六面照片应全部交给仓储一次性上传", 6, received.size)
-        assertEquals(MedicineFace.entries, received.map { it.face })
+        assertEquals(MedicineFace.GUIDED_FACES, received.map { it.face })
         assertTrue(received.first().bytes.isNotEmpty())
         assertEquals("阿莫西林胶囊", result.name)
     }

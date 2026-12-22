@@ -1,12 +1,9 @@
 package com.meditag.presentation
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -37,7 +32,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,12 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,9 +52,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.meditag.domain.capture.VideoPhase
 import com.meditag.domain.model.Pack
-import com.meditag.domain.scan.BarcodeResult
+import com.meditag.presentation.components.ElderlyDateFormRow
 import com.meditag.presentation.components.ElderlyScreen
 import com.meditag.presentation.components.HealthBackButton
 import com.meditag.presentation.components.HealthBanner
@@ -79,6 +67,7 @@ import com.meditag.presentation.components.HealthPillButton
 import com.meditag.presentation.components.LocalElderlyCompact
 import com.meditag.presentation.components.LocalElderlyViewportHeight
 import com.meditag.presentation.theme.ElderlyColors
+import com.meditag.presentation.tracking.SubjectTrackingOverlay
 import com.meditag.presentation.theme.ElderlySizes
 
 /**
@@ -97,25 +86,16 @@ fun EntryScreen(
     onBack: () -> Unit,
     viewfinder: @Composable (Modifier, EntryViewModel.UiState, EntryViewModel) -> Unit = { _, _, _ -> },
     onImportPhotos: (List<Uri>) -> Unit = {},
-    scanViewfinder: @Composable (Modifier, (BarcodeResult) -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     var focusedField by remember { mutableStateOf<EntryField?>(null) }
     var showCodeDialog by remember { mutableStateOf(false) }
-    var showScanDialog by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val context = LocalContext.current
-    // 结果页语音提问：先申请麦克风权限，允许后再启动 DashScope 流式语音识别
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) viewModel.startQaListening() else viewModel.onQaMicPermissionDenied()
-    }
     val instruction = state.instruction
-    // 全屏遮罩（扫码/说明书/识别结果）打开时暂停底层相机，避免两个 CameraX 会话互相 unbind
-    val cameraVisible = !showScanDialog &&
-        !(state.showInstruction && instruction != null) &&
+    // 说明书/识别结果全屏遮罩打开时暂停底层相机，避免遮罩下相机空跑；
+    // 扫码模式是统一相机内的叠加层（同一会话），不在此隐藏相机。
+    val cameraVisible = !(state.showInstruction && instruction != null) &&
         !state.showRecognitionResult
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -132,11 +112,24 @@ fun EntryScreen(
                 viewfinder(Modifier.fillMaxSize(), state, viewModel)
             }
             if (state.captureMode) {
-                CaptureOverlay(state = state, viewModel = viewModel, onBack = onBack)
+                CaptureGuidanceOverlay(state = state, viewModel = viewModel, onBack = onBack)
+                // 主体动态追踪框置于静态引导层之上；内部自行订阅高频 StateFlow，无追踪时不绘制。
+                SubjectTrackingOverlay(controller = viewModel.trackingController)
+            }
+            // 扫码模式是统一相机内的叠加层（同一会话），与视频引导互斥。
+            if (state.scanMode) {
+                ScanModeOverlay(
+                    state = state,
+                    viewModel = viewModel,
+                    onManualInput = {
+                        viewModel.closeScanMode()
+                        showCodeDialog = true
+                    },
+                )
             }
         }
 
-        if (!state.captureMode) {
+        if (!state.captureMode && !state.scanMode) {
             ElderlyScreen(scrollState = scrollState) {
                 // 必须在 ElderlyScreen 内容 lambda 内读取：紧凑标记由外层根据可用高度提供
                 val compact = LocalElderlyCompact.current
@@ -155,18 +148,15 @@ fun EntryScreen(
                 }
                 EntryTopBar(onBack = onBack, compact = compact)
 
-                val bodyHeight = (viewportHeight - COMPACT_VERTICAL_PADDING * 2 - COMPACT_TOPBAR_HEIGHT - COMPACT_SPACING)
-                    .coerceAtLeast(COMPACT_MIN_BODY_HEIGHT)
-                val columnHeight = if (compact) Modifier.fillMaxHeight() else Modifier
+                // 两栏按内容高度排布，整页由 ElderlyScreen 滚动：
+                // 不再写死主体高度，避免紧凑横屏下表单字段与「确认入库」按钮被裁切。
                 Row(
-                    modifier = if (compact) Modifier.fillMaxWidth().height(bodyHeight) else Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .weight(if (compact) LEFT_COLUMN_WEIGHT else 1.04f)
-                            .then(columnHeight),
+                        modifier = Modifier.weight(if (compact) LEFT_COLUMN_WEIGHT else 1.04f),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
                     ) {
                         AiCaptureCard(
@@ -175,24 +165,20 @@ fun EntryScreen(
                             compact = compact,
                             modifier = Modifier.fillMaxWidth(),
                             onImportPhotos = onImportPhotos,
-                            onOpenScan = { showScanDialog = true },
+                            onOpenScan = viewModel::openScanMode,
                             onOpenInstruction = viewModel::openInstruction,
                         )
-                        if (!compact) {
-                            state.error?.let {
-                                HealthBanner(
-                                    text = it,
-                                    containerColor = ElderlyColors.ExpiredSoft,
-                                    contentColor = ElderlyColors.OnExpiredSoft,
-                                    icon = Icons.Filled.Warning,
-                                )
-                            }
+                        state.error?.let {
+                            HealthBanner(
+                                text = it,
+                                containerColor = ElderlyColors.ExpiredSoft,
+                                contentColor = ElderlyColors.OnExpiredSoft,
+                                icon = Icons.Filled.Warning,
+                            )
                         }
                     }
                     Column(
-                        modifier = Modifier
-                            .weight(if (compact) RIGHT_COLUMN_WEIGHT else 0.96f)
-                            .then(columnHeight),
+                        modifier = Modifier.weight(if (compact) RIGHT_COLUMN_WEIGHT else 0.96f),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
                     ) {
                         if (state.savedPack == null) {
@@ -222,20 +208,6 @@ fun EntryScreen(
                 },
             )
         }
-        if (showScanDialog) {
-            BarcodeScanDialog(
-                onDismiss = { showScanDialog = false },
-                onConfirm = { result ->
-                    showScanDialog = false
-                    viewModel.onBarcodeScanned(result)
-                },
-                onManualInput = {
-                    showScanDialog = false
-                    showCodeDialog = true
-                },
-                viewfinder = scanViewfinder,
-            )
-        }
         if (state.showInstruction && instruction != null) {
             DrugInstructionPanel(
                 instruction = instruction,
@@ -248,18 +220,12 @@ fun EntryScreen(
             RecognitionResultPanel(
                 state = state,
                 onClose = viewModel::closeRecognitionResult,
-                onReplay = viewModel::replayRecognitionSummary,
                 onConfirmSave = viewModel::confirmAndSave,
                 onRetryInstruction = viewModel::retryInstruction,
-                onToggleListening = {
-                    when {
-                        state.qaListening -> viewModel.stopQaListening()
-                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED -> viewModel.startQaListening()
-                        else -> micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                onAskQuestion = viewModel::askQaQuestion,
+                onNameChange = viewModel::onNameChange,
+                onProductionDateChange = viewModel::onProductionDateChange,
+                onExpiryDateChange = viewModel::onExpiryDateChange,
+                onTraceCodeChange = viewModel::onTraceCodeChange,
             )
         }
     }
@@ -280,7 +246,9 @@ private fun compactFeedback(state: EntryViewModel.UiState): String? = statusHint
 @Composable
 private fun EntryTopBar(onBack: () -> Unit, compact: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (compact) ElderlySizes.CompactOverlayHeaderHeight else ElderlySizes.ButtonHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -293,228 +261,6 @@ private fun EntryTopBar(onBack: () -> Unit, compact: Boolean) {
             color = FloatingCardColor,
         )
     }
-}
-
-/**
- * 视频录制悬浮层（叠在全屏相机上）：
- * 顶栏（主页/标题/阶段胶囊）、大引导框（与 FrameRoi.RoiSpec 对齐）、
- * 框下大字倒计时/旋转进度、底部「提前完成/重听/重录」与实时提示。
- */
-@Composable
-private fun CaptureOverlay(
-    state: EntryViewModel.UiState,
-    viewModel: EntryViewModel,
-    onBack: () -> Unit,
-) {
-    val toneColor = when (state.frameTone) {
-        FrameTone.NEUTRAL -> Color.White
-        FrameTone.GOOD -> ToneGood
-        FrameTone.WARN -> ToneWarn
-    }
-    val phase = state.videoPhase
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 框外压暗 + 框线：白=等待/停稳，绿=旋转达标，橙=需调整（4 个矩形代替 Path 布尔运算，省绘制开销）
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val left = size.width * GUIDE_LEFT
-            val top = size.height * GUIDE_TOP
-            val right = size.width * GUIDE_RIGHT
-            val bottom = size.height * GUIDE_BOTTOM
-            val dim = Color.Black.copy(alpha = 0.28f)
-            drawRect(dim, Offset(0f, 0f), Size(size.width, top))
-            drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
-            drawRect(dim, Offset(0f, top), Size(left, bottom - top))
-            drawRect(dim, Offset(right, top), Size(size.width - right, bottom - top))
-            drawRoundRect(
-                color = toneColor,
-                topLeft = Offset(left, top),
-                size = Size(right - left, bottom - top),
-                cornerRadius = CornerRadius(20.dp.toPx()),
-                style = Stroke(width = 4.dp.toPx()),
-            )
-        }
-
-        // 顶部悬浮栏：主页 + 标题 + 阶段/倒计时；右侧留给取景器的补光灯按钮
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HealthBackButton(onClick = onBack)
-            HealthFloatingTitlePill(
-                text = "录入药品",
-                fontSize = 30,
-                lineHeight = 36,
-                verticalPadding = 10,
-                color = FloatingCardColor,
-            )
-            OverlayPill(text = phasePillText(state))
-        }
-
-        // 框下大字倒计时 / 旋转进度：让老人一眼知道「现在停多久、还要转多久」
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (phase) {
-                VideoPhase.HOLD_FRONT, VideoPhase.HOLD_BACK -> Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = if (phase == VideoPhase.HOLD_FRONT) "正面朝上" else "背面朝上",
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    val countdown = state.holdCountdownSeconds
-                    if (countdown != null) {
-                        Text(
-                            text = "$countdown",
-                            color = toneColor,
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Text(
-                            text = "准备",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                VideoPhase.ROTATE -> Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "慢慢向右转一圈",
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    LinearProgressIndicator(
-                        progress = { state.phaseProgress },
-                        modifier = Modifier.width(240.dp).height(10.dp).clip(CircleShape),
-                        color = toneColor,
-                        trackColor = Color.White.copy(alpha = 0.28f),
-                    )
-                }
-
-                VideoPhase.FINISHING -> Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(
-                        color = toneColor,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        text = "正在处理视频…",
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        // 底部悬浮栏：左侧兜底操作，右侧实时质量提示
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (phase != VideoPhase.FINISHING) {
-                HealthPillButton(
-                    text = "提前完成",
-                    onClick = viewModel::finishVideoCapture,
-                    enabled = state.videoRecording,
-                )
-                HealthPillButton(
-                    text = "重听",
-                    onClick = viewModel::replayGuidance,
-                    containerColor = FloatingCardColor,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                )
-                HealthPillButton(
-                    text = "重录",
-                    onClick = viewModel::restartVideoCapture,
-                    enabled = state.videoRecording,
-                    containerColor = FloatingCardColor,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            val hint = state.frameHint
-            if (hint != null && phase != VideoPhase.FINISHING) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = hint,
-                        color = toneColor,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun phasePillText(state: EntryViewModel.UiState): String = when (state.videoPhase) {
-    VideoPhase.HOLD_FRONT -> state.holdCountdownSeconds?.let { "● 正面 · 停 $it 秒" } ?: "● 正面 · 准备"
-    VideoPhase.ROTATE -> "● 转一圈 · 还剩 ${state.phaseRemainingSeconds} 秒"
-    VideoPhase.HOLD_BACK -> state.holdCountdownSeconds?.let { "● 背面 · 停 $it 秒" } ?: "● 背面 · 准备"
-    VideoPhase.FINISHING -> "● 正在处理视频…"
-}
-
-@Composable
-private fun OverlayPill(text: String) {
-    Text(
-        text = text,
-        color = Color.White,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.58f))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-    )
 }
 
 @Composable
@@ -667,47 +413,26 @@ private fun MedicineFormCard(
             placeholder = "例如 阿托伐他汀",
             onFocus = { onFieldFocused(EntryField.NAME) },
         )
-        if (compact) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                HealthFormRow(
-                    label = "生产日期",
-                    value = state.productionDate,
-                    onValueChange = viewModel::onProductionDateChange,
-                    placeholder = "2025-03",
-                    dense = true,
-                    modifier = Modifier.weight(1f),
-                    onFocus = { onFieldFocused(EntryField.DATES) },
-                )
-                HealthFormRow(
-                    label = "有效期至",
-                    value = state.expiryDate,
-                    onValueChange = viewModel::onExpiryDateChange,
-                    placeholder = "2027-03",
-                    dense = true,
-                    modifier = Modifier.weight(1f),
-                    onFocus = { onFieldFocused(EntryField.DATES) },
-                )
-            }
-        } else {
-            HealthDivider()
-            HealthFormRow(
-                label = "生产日期",
-                value = state.productionDate,
-                onValueChange = viewModel::onProductionDateChange,
-                placeholder = "如 2025-03",
-            )
-            HealthDivider()
-            HealthFormRow(
-                label = "有效期至",
-                value = state.expiryDate,
-                onValueChange = viewModel::onExpiryDateChange,
-                placeholder = "如 2027-03",
-            )
-            Spacer(Modifier.height(12.dp))
-        }
+        // 日期行统一带大格日期选择器；紧凑横屏纵向堆叠，避免两列 + 日历按钮把输入区挤没
+        if (!compact) HealthDivider()
+        ElderlyDateFormRow(
+            label = "生产日期",
+            value = state.productionDate,
+            onValueChange = viewModel::onProductionDateChange,
+            placeholder = if (compact) "2025-03" else "如 2025-03",
+            dense = compact,
+            onFocus = { onFieldFocused(EntryField.DATES) },
+        )
+        if (!compact) HealthDivider()
+        ElderlyDateFormRow(
+            label = "有效期至",
+            value = state.expiryDate,
+            onValueChange = viewModel::onExpiryDateChange,
+            placeholder = if (compact) "2027-03" else "如 2027-03",
+            dense = compact,
+            onFocus = { onFieldFocused(EntryField.DATES) },
+        )
+        if (!compact) Spacer(Modifier.height(12.dp))
         if (!compact && state.duplicateWarning != null) {
             HealthBanner(
                 text = state.duplicateWarning,
@@ -926,13 +651,7 @@ private fun SavedMedicineCard(
 }
 
 /** 悬浮卡统一半透明白底：让下方实时相机画面隐约可见，读文字仍保持高对比。 */
-private val FloatingCardColor = Color.White.copy(alpha = 0.88f)
-
-/** 采集态引导框比例（相对全屏取景视口；必须与 app 层 FrameRoi.RoiSpec 保持一致）。 */
-private const val GUIDE_LEFT = 0.25f
-private const val GUIDE_RIGHT = 0.75f
-private const val GUIDE_TOP = 0.25f
-private const val GUIDE_BOTTOM = 0.72f
+internal val FloatingCardColor = Color.White.copy(alpha = 0.88f)
 
 private const val LEFT_COLUMN_WEIGHT = 0.78f
 private const val RIGHT_COLUMN_WEIGHT = 1.22f
@@ -948,12 +667,6 @@ private enum class EntryField(val rowIndex: Int) {
 
 /** 视口低于该值视为软键盘已弹出（可用区被压缩），触发聚焦字段自动滚动。 */
 private val COMPACT_KEYBOARD_VIEWPORT_THRESHOLD = 240.dp
-
-/** 紧凑录入页固定尺寸：视口 - 上下内边距 - 顶栏 - 间距 = 主体高度（1042px ≈ 347dp → 259dp）。 */
-private val COMPACT_VERTICAL_PADDING = 8.dp
-private val COMPACT_TOPBAR_HEIGHT = 64.dp
-private val COMPACT_SPACING = 8.dp
-private val COMPACT_MIN_BODY_HEIGHT = 230.dp
 
 /** 次级操作行：52dp 高、22sp 字，保证紧凑横屏一排放得下三个入口。 */
 @Composable
@@ -979,7 +692,3 @@ private fun SmallActionButton(
         Text(text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
-
-/** 取景框达标/需调整色调（在摄像头画面上比主题色更亮，保证可辨识）。 */
-private val ToneGood = Color(0xFF8BEFAE)
-private val ToneWarn = Color(0xFFFFC46B)

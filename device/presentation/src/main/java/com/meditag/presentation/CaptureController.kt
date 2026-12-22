@@ -3,8 +3,12 @@ package com.meditag.presentation
 import com.meditag.domain.capture.AutoCaptureJudge
 import com.meditag.domain.capture.FrameIssue
 import com.meditag.domain.capture.FrameSample
+import com.meditag.domain.capture.RealtimeGuidance
+import com.meditag.domain.capture.RealtimeGuidanceEngine
+import com.meditag.domain.capture.RealtimeTarget
 import com.meditag.domain.capture.VideoCapturePlan
 import com.meditag.domain.capture.VideoPhase
+import com.meditag.domain.model.MedicineCandidate
 import com.meditag.presentation.EntryViewModel.CapturedPhoto
 import com.meditag.presentation.EntryViewModel.UiState
 import com.meditag.presentation.speech.GuidanceSpeech
@@ -12,8 +16,11 @@ import com.meditag.presentation.speech.VoiceGuide
 
 /**
  * 视频引导采集状态机（独立协作对象）：
- * 22 秒节奏（正面停稳 → 慢转一圈 → 背面停稳）的阶段推进、倒计时/进度、
- * 取景质量问题判定与防打扰语音提醒全部内聚在此，不掺杂识别/问答/入库逻辑。
+ * 录制会话的开始/节拍/收尾/抽帧回调、取景质量问题判定与防打扰语音、
+ * 以及 [RealtimeGuidanceEngine] 实时识别引导的接线全部内聚在此，不掺杂最终识别/问答/入库逻辑。
+ *
+ * 引导以「实时识别到的字段」驱动（找药名 → 找有效期 → 集齐自动收尾），
+ * [VideoCapturePlan] 的固定阶段仅保留为倒计时/抽帧锚点与无 AI 结果时的兜底节奏。
  */
 internal class CaptureController(
     private val voiceGuide: VoiceGuide,
@@ -22,6 +29,7 @@ internal class CaptureController(
     private val onFramesReady: () -> Unit,
 ) {
     private val judge = AutoCaptureJudge()
+    private val guidanceEngine = RealtimeGuidanceEngine()
 
     /** 语音防打扰：同一问题连续出现 2 帧才播报一次，换问题/恢复正常后复位。 */
     private var spokenIssue: FrameIssue? = null
@@ -31,10 +39,15 @@ internal class CaptureController(
     /** 旋转阶段中段提醒只播一次。 */
     private var rotateMidpointSpoken = false
 
-    /** 进入视频引导录制：正面 4 秒准备 + 3 秒停稳 → 慢转 9 秒 → 背面 3 秒翻面 + 3 秒停稳，共 22 秒自动结束。 */
+    /** 最近一次已语音播报的引导目标，目标不变不重复打扰老人。 */
+    private var spokenTarget: RealtimeTarget? = null
+
+    /** 进入视频引导录制：启动实时识别引擎与会话状态；具体节奏由识别结果与 30s 上限共同决定。 */
     fun start() {
         resetIssueTracking()
         rotateMidpointSpoken = false
+        spokenTarget = RealtimeTarget.LOOK_NAME
+        val realtime = guidanceEngine.start()
         val state = readState()
         val prompt = GuidanceSpeech.VIDEO_INTRO
         writeState(
@@ -45,10 +58,12 @@ internal class CaptureController(
                 videoAttempt = state.videoAttempt + 1,
                 phaseProgress = 0f,
                 phaseRemainingMs = VideoCapturePlan.HOLD_FRONT_MS,
+                videoElapsedMs = 0L,
+                realtime = realtime,
                 capturedPhotos = emptyList(),
                 recognitionPhotos = emptyList(),
                 guidance = prompt,
-                frameHint = defaultFrameHint(VideoPhase.HOLD_FRONT),
+                frameHint = targetGuidance(RealtimeTarget.LOOK_NAME),
                 frameTone = FrameTone.NEUTRAL,
                 showInstruction = false,
                 showRecognitionResult = false,
@@ -70,50 +85,47 @@ internal class CaptureController(
     }
 
     /**
-     * 取景器每 100ms 回传录制已进行时长（毫秒），驱动阶段推进、倒计时/进度与语音引导。
-     * 到达 22 秒自动请求收尾；阶段切换时播报新指令，旋转中段提醒一次。
+     * 取景器每 100ms 回传录制已进行时长（毫秒）：
+     * - 驱动保留的阶段/倒计时状态（供 UI 弱化展示与抽帧锚点）；
+     * - 驱动实时引导引擎的 READY 稳定判定，集齐字段后自动收尾；
+     * - 到达 [RealtimeGuidanceEngine.SESSION_LIMIT_MS] 硬上限也强制收尾走权威识别兜底。
+     *
+     * 机械的阶段切换语音已移除：引导语改由实时识别目标与画面质量驱动，避免老人操作来不及。
      */
     fun onTick(elapsedMs: Long) {
         val state = readState()
         if (!state.captureMode || !state.videoRecording) return
-        if (elapsedMs >= VideoCapturePlan.TOTAL_MS) {
+        if (elapsedMs >= RealtimeGuidanceEngine.SESSION_LIMIT_MS) {
             finish()
             return
         }
+        val realtime = guidanceEngine.onTick(elapsedMs)
+        if (realtime.autoFinishRequested) {
+            finish()
+            return
+        }
+        // 固定时间线在 22s 处会给出 FINISHING，但录制仍可能因等待实时识别而继续到 30s 硬上限；
+        // 真正的 FINISHING 只能由 finish() 写入，故这里把越界节拍钳制回背面停留阶段。
         val phase = VideoCapturePlan.phaseAt(elapsedMs)
-        var next = state.copy(
-            videoPhase = phase,
-            phaseProgress = VideoCapturePlan.phaseProgress(elapsedMs),
-            phaseRemainingMs = VideoCapturePlan.phaseRemainingMs(elapsedMs),
+            .takeUnless { it == VideoPhase.FINISHING }
+            ?: VideoPhase.HOLD_BACK
+        writeState(
+            state.copy(
+                videoPhase = phase,
+                phaseProgress = VideoCapturePlan.phaseProgress(elapsedMs).coerceAtMost(1f),
+                phaseRemainingMs = VideoCapturePlan.phaseRemainingMs(elapsedMs),
+                videoElapsedMs = elapsedMs,
+                realtime = realtime,
+            ),
         )
-        if (phase != state.videoPhase) {
-            resetIssueTracking()
-            val prompt = when (phase) {
-                VideoPhase.ROTATE -> GuidanceSpeech.VIDEO_ROTATE
-                VideoPhase.HOLD_BACK -> GuidanceSpeech.VIDEO_BACK_HOLD
-                else -> state.guidance
-            }
-            next = next.copy(
-                guidance = prompt,
-                frameHint = defaultFrameHint(phase),
-                frameTone = if (phase == VideoPhase.ROTATE) FrameTone.GOOD else FrameTone.NEUTRAL,
-            )
-            if (prompt != null) voiceGuide.speak(prompt)
-        }
-        if (phase == VideoPhase.ROTATE && !rotateMidpointSpoken &&
-            elapsedMs >= VideoCapturePlan.ROTATE_MIDPOINT_MS
-        ) {
-            rotateMidpointSpoken = true
-            voiceGuide.speak(GuidanceSpeech.VIDEO_ROTATE_HALFWAY, interrupt = false)
-        }
-        writeState(next)
     }
 
-    /** 提前完成或 22 秒到时：请求取景器停止录像并抽帧，期间显示「正在处理视频…」。 */
+    /** 提前完成、集齐自动完成或到达会话上限：请求取景器停止录像并抽帧，期间显示「正在处理视频…」。 */
     fun finish() {
         val state = readState()
         if (!state.captureMode || !state.videoRecording) return
         resetIssueTracking()
+        val realtime = guidanceEngine.stop()
         val prompt = GuidanceSpeech.VIDEO_FINISHED
         writeState(
             state.copy(
@@ -121,6 +133,7 @@ internal class CaptureController(
                 videoPhase = VideoPhase.FINISHING,
                 phaseProgress = 1f,
                 phaseRemainingMs = 0L,
+                realtime = realtime,
                 frameHint = "正在处理视频…",
                 frameTone = FrameTone.GOOD,
                 guidance = prompt,
@@ -161,24 +174,29 @@ internal class CaptureController(
     }
 
     /**
-     * 取景器每约 200ms 回传一帧端侧质量样本：
-     * 只用于实时画面提示与语音提醒（不再自动拍照）；旋转阶段忽略「晃动」且不播报问题，避免打断转动。
+     * 取景器每约 200ms 回传一帧端侧质量样本：更新引擎质量门控与实时画面提示/语音提醒。
+     * 旋转阶段忽略「晃动」的可见提示与播报，避免打断转动；是否适合送帧由引擎按原始质量判定。
      */
     fun onSample(sample: FrameSample) {
         val state = readState()
         if (!state.captureMode || state.recognizing || !state.videoRecording) return
         if (state.videoPhase == VideoPhase.FINISHING) return
 
+        val engineState = guidanceEngine.onQuality(sample)
         val issue = judge.issueOf(sample)
         val visibleIssue = if (state.videoPhase == VideoPhase.ROTATE && issue == FrameIssue.MOVING) null else issue
-        val hint = if (visibleIssue == null) defaultFrameHint(state.videoPhase) else GuidanceSpeech.issue(visibleIssue)
+        val hint = if (visibleIssue == null) {
+            targetGuidance(engineState.target)
+        } else {
+            GuidanceSpeech.issue(visibleIssue)
+        }
         val tone = when {
             visibleIssue != null -> FrameTone.WARN
-            state.videoPhase == VideoPhase.ROTATE -> FrameTone.GOOD
+            engineState.target == RealtimeTarget.READY -> FrameTone.GOOD
             else -> FrameTone.NEUTRAL
         }
-        if (state.frameHint != hint || state.frameTone != tone) {
-            writeState(state.copy(frameHint = hint, frameTone = tone))
+        if (state.frameHint != hint || state.frameTone != tone || state.realtime != engineState) {
+            writeState(state.copy(frameHint = hint, frameTone = tone, realtime = engineState))
         }
         if (state.videoPhase == VideoPhase.ROTATE) {
             resetIssueTracking()
@@ -187,10 +205,55 @@ internal class CaptureController(
         }
     }
 
-    /** 取消本次录制：复位提示状态并退出录制态、清空已采集画面。 */
+    /**
+     * 相机分析线程每帧调用：由引擎门控判断当前质量/节流/次数是否适合送一帧实时识别。
+     * 返回 true 时引擎已占用在途名额，调用方必须编码该帧并回调 [onRealtimeCandidate]
+     * 或 [onRealtimeFrameFailed]；编码失败也要调 [onRealtimeFrameFailed] 释放名额。
+     */
+    fun shouldGrabRealtimeFrame(sample: FrameSample): Boolean {
+        val state = readState()
+        if (!state.captureMode || !state.videoRecording ||
+            state.videoPhase == VideoPhase.FINISHING || state.recognizing
+        ) {
+            return false
+        }
+        return guidanceEngine.shouldGrabAndReserve(sample, state.videoElapsedMs)
+    }
+
+    /** 实时识别返回候选：更新引导目标与文案，目标迁移时语音提醒一次；候选字段由 ViewModel 预填表单。 */
+    fun onRealtimeCandidate(candidate: MedicineCandidate) {
+        val state = readState()
+        // 已请求收尾（停止录像/抽帧中）后迟到的候选不再更新引导，避免与收尾提示抢语音
+        if (!state.captureMode || !state.videoRecording) return
+        val realtime = guidanceEngine.onCandidate(candidate, state.videoElapsedMs)
+        val targetChanged = realtime.target != spokenTarget
+        val hint = targetGuidance(realtime.target)
+        writeState(
+            state.copy(
+                realtime = realtime,
+                frameHint = hint,
+                frameTone = if (realtime.target == RealtimeTarget.READY) FrameTone.GOOD else FrameTone.NEUTRAL,
+                guidance = hint,
+            ),
+        )
+        if (targetChanged) {
+            spokenTarget = realtime.target
+            voiceGuide.speak(hint, interrupt = false)
+        }
+    }
+
+    /** 实时识别请求失败或帧编码失败：释放名额，不打断录制，等待下一节流窗口。 */
+    fun onRealtimeFrameFailed() {
+        val state = readState()
+        if (!state.captureMode) return
+        writeState(state.copy(realtime = guidanceEngine.onRequestFailed()))
+    }
+
+    /** 取消本次录制：复位引擎与提示状态并退出录制态、清空已采集画面。 */
     fun cancel() {
         resetIssueTracking()
         rotateMidpointSpoken = false
+        guidanceEngine.stop()
         writeState(readState().exitedCapture(guidance = null, error = null).copy(capturedPhotos = emptyList()))
     }
 
@@ -217,11 +280,11 @@ internal class CaptureController(
         voiceGuide.speak(message)
     }
 
-    private fun defaultFrameHint(phase: VideoPhase): String = when (phase) {
-        VideoPhase.HOLD_FRONT -> "请把药盒正面朝上，放进框里"
-        VideoPhase.ROTATE -> "慢慢向右转一圈"
-        VideoPhase.HOLD_BACK -> "请把药盒背面朝上，停 3 秒"
-        VideoPhase.FINISHING -> "正在处理视频…"
+    /** 实时识别目标对应的老人引导语：一句一意、说人话，不暴露模型/状态机概念。 */
+    private fun targetGuidance(target: RealtimeTarget): String = when (target) {
+        RealtimeTarget.LOOK_NAME -> "把药盒正面的药名，放进框里"
+        RealtimeTarget.LOOK_EXPIRY -> "药名看到了，再把有效期那面放进框里"
+        RealtimeTarget.READY -> "信息齐了，正在完成"
     }
 
     private fun resetIssueTracking() {
@@ -252,13 +315,15 @@ internal class CaptureController(
     }
 }
 
-/** 退出录制态的公共状态复位（阶段/进度/提示归零），避免多处 copy 重复。 */
+/** 退出录制态的公共状态复位（阶段/进度/实时引导/提示归零），避免多处 copy 重复。 */
 internal fun EntryViewModel.UiState.exitedCapture(guidance: String?, error: String?): UiState = copy(
     captureMode = false,
     videoRecording = false,
     videoPhase = VideoPhase.HOLD_FRONT,
     phaseProgress = 0f,
     phaseRemainingMs = 0L,
+    videoElapsedMs = 0L,
+    realtime = null,
     frameHint = null,
     frameTone = FrameTone.NEUTRAL,
     guidance = guidance,

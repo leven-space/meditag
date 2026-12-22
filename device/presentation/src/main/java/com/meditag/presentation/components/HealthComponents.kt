@@ -1,12 +1,16 @@
 package com.meditag.presentation.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +76,7 @@ import com.meditag.domain.model.DrugInstruction
 import com.meditag.domain.model.ExpiryStatus
 import com.meditag.presentation.theme.ElderlyColors
 import com.meditag.presentation.theme.ElderlySizes
+import com.meditag.presentation.theme.PrimaryButtonBrush
 
 /**
  * iPhone 健康风格自绘字形：胶囊、相机、感应波纹（NFC）、喇叭、标签。
@@ -245,7 +251,10 @@ fun HealthIconBadge(
     }
 }
 
-/** 白色大圆角卡片（无描边、无阴影，靠分组背景区分层次）。 */
+/**
+ * 白色 R20 卡片（清砚语言：浅蓝灰 1dp 细描边 + 极轻投影，在雾蓝灰分组底上勾勒层次）。
+ * 嵌套在弹层/彩色容器里的子卡可显式传 [border] = null 或 [shadowElevation] = 0.dp 保持扁平。
+ */
 @Composable
 fun HealthCard(
     modifier: Modifier = Modifier,
@@ -253,7 +262,8 @@ fun HealthCard(
     contentPadding: PaddingValues = PaddingValues(ElderlySizes.CardPadding),
     onClick: (() -> Unit)? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
-    shadowElevation: Dp = 0.dp,
+    shadowElevation: Dp = 2.dp,
+    border: BorderStroke? = BorderStroke(1.dp, ElderlyColors.CardBorder),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(ElderlySizes.CardRadius)
@@ -272,6 +282,7 @@ fun HealthCard(
             color = color,
             tonalElevation = 0.dp,
             shadowElevation = shadowElevation,
+            border = border,
             content = inner,
         )
     } else {
@@ -281,6 +292,7 @@ fun HealthCard(
             color = color,
             tonalElevation = 0.dp,
             shadowElevation = shadowElevation,
+            border = border,
             content = inner,
         )
     }
@@ -340,6 +352,7 @@ fun HealthBackButton(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, ElderlyColors.CardBorder),
     ) {
         Row(
             modifier = Modifier.height(ElderlySizes.ButtonHeight).padding(horizontal = 16.dp),
@@ -377,6 +390,7 @@ fun HealthCircleButton(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, ElderlyColors.CardBorder),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -404,13 +418,18 @@ fun HealthPillButton(
 ) {
     val compact = LocalElderlyCompact.current
     val foreground = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val buttonShape = RoundedCornerShape(ElderlySizes.ControlRadius)
+    // 清砚语言：默认主操作使用医疗蓝纵向微渐变；显式传入语义色（成功/危险等）时保持实色。
+    val usePrimaryGradient = enabled && containerColor == MaterialTheme.colorScheme.primary
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(height),
-        shape = CircleShape,
+        modifier = modifier
+            .height(height)
+            .then(if (usePrimaryGradient) Modifier.background(PrimaryButtonBrush, buttonShape) else Modifier),
+        shape = buttonShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
+            containerColor = if (usePrimaryGradient) Color.Transparent else containerColor,
             contentColor = contentColor,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -522,6 +541,8 @@ fun HealthFormRow(
     fieldHeight: Dp = ElderlySizes.FieldHeight,
     fieldRadius: Dp = ElderlySizes.ControlRadius,
     fieldPadding: Dp = if (dense) 8.dp else 16.dp,
+    /** 输入框右侧的尾部操作（如日期选择日历按钮），触控目标自行保证 ≥48dp。 */
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().height(fieldHeight),
@@ -564,6 +585,7 @@ fun HealthFormRow(
                         .fillMaxSize()
                         .clip(RoundedCornerShape(fieldRadius))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, ElderlyColors.CardBorder, RoundedCornerShape(fieldRadius))
                         .padding(horizontal = fieldPadding),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -579,6 +601,7 @@ fun HealthFormRow(
                 }
             },
         )
+        trailing?.invoke()
     }
 }
 
@@ -747,70 +770,153 @@ fun HealthFloatingTitlePill(
     }
 }
 
-/** 应用内全屏遮罩面板（说明书 / 识别结果共用）：标题栏 + 可滚动内容 + 底部按钮栏。 */
+/**
+ * 应用内全屏遮罩面板（说明书 / 识别结果共用）：标题栏 + 可滚动内容 + 底部按钮栏。
+ * 紧凑横屏（高度 < 480dp）压缩外边距、标题栏与块间距，把更多高度留给可滚动内容；
+ * 同时在面板内部提供 [LocalElderlyCompact]，让横幅/按钮等子组件自动采用紧凑留白。
+ */
 @Composable
 fun HealthOverlayPanel(
     title: String,
     onClose: () -> Unit,
     footer: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    /**
+     * 宽屏（≥ [ElderlySizes.OverlayTwoPaneMinWidth]）时显示在主内容右侧的第二栏；
+     * 为 null 或窄屏时退化为单栏滚动。两栏各自独立滚动，避免整页纵向堆叠遮挡关键信息。
+     */
+    sideContent: (@Composable ColumnScope.() -> Unit)? = null,
+    /**
+     * 侧栏是否由弹层提供整体滚动。需要「固定 Tab 头 + 内容区自己滚动」的页面传 false，
+     * 并在 [sideContent] 内部使用固定头部 + weight(1f).verticalScroll。
+     */
+    sideScrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
-    Box(
-        modifier = Modifier.healthOverlayBackdrop().padding(horizontal = 12.dp, vertical = 8.dp),
+    BoxWithConstraints(
+        modifier = modifier.healthOverlayBackdrop(),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(ElderlySizes.CardRadius),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
+        val compact = maxHeight < ElderlySizes.COMPACT_HEIGHT_THRESHOLD_DP.dp
+        val paneMaxWidth = maxWidth
+        CompositionLocalProvider(LocalElderlyCompact provides compact) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(
+                        horizontal = if (compact) 8.dp else 12.dp,
+                        vertical = if (compact) 4.dp else 8.dp,
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(ElderlySizes.ButtonHeight),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(ElderlySizes.CardRadius),
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Text(
-                        text = title,
-                        fontSize = ElderlySizes.CardTitleText,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "关闭",
-                        fontSize = ElderlySizes.BodyText,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                    Column(
                         modifier = Modifier
-                            .clickable(onClick = onClose)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(modifier = Modifier.widthIn(max = ElderlySizes.ContentMaxWidth)) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            content = content,
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = if (compact) 14.dp else 16.dp,
+                                vertical = if (compact) 6.dp else 12.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(
+                                    if (compact) ElderlySizes.CompactOverlayHeaderHeight else ElderlySizes.ButtonHeight,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = title,
+                                fontSize = ElderlySizes.CardTitleText,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .clickable(onClick = onClose)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "关闭",
+                                    fontSize = ElderlySizes.BodyText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        val side = sideContent
+                        if (side != null && paneMaxWidth >= ElderlySizes.OverlayTwoPaneMinWidth) {
+                            // 宽屏双栏：主内容与侧栏各自滚动，关键信息不再被长 QA/说明书挤出可视区
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1.15f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                                    content = content,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(1.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .then(
+                                            if (sideScrollable) {
+                                                Modifier.verticalScroll(rememberScrollState())
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                                    content = side,
+                                )
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                            ) {
+                                Box(modifier = Modifier.widthIn(max = ElderlySizes.ContentMaxWidth)) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                                        content = content,
+                                    )
+                                }
+                                // 窄屏退化为单栏时，侧栏内容顺序接在主内容之后，不丢失 QA/依据/说明书
+                                side?.invoke(this)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            content = footer,
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    content = footer,
-                )
             }
         }
     }
@@ -819,12 +925,19 @@ fun HealthOverlayPanel(
 /** 说明书要点分区（说明书全屏面板与识别结果页共用）：字段中文名取自领域层单一来源。 */
 @Composable
 fun HealthInstructionSections(instruction: DrugInstruction, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val compact = LocalElderlyCompact.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+    ) {
         instructionSections(instruction).forEach { (label, value) ->
             HealthCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = 16.dp,
+                    vertical = if (compact) 8.dp else 10.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
             ) {
                 Text(
                     text = label,
@@ -835,7 +948,7 @@ fun HealthInstructionSections(instruction: DrugInstruction, modifier: Modifier =
                 Text(
                     text = value,
                     fontSize = ElderlySizes.BodyText,
-                    lineHeight = 32.sp,
+                    lineHeight = if (compact) 30.sp else 32.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

@@ -9,8 +9,6 @@ import com.meditag.domain.model.MedicineCandidate
 import com.meditag.domain.model.MedicineFace
 import com.meditag.domain.model.MedicineLibrary
 import com.meditag.domain.model.MedicinePhoto
-import com.meditag.domain.model.MedicineQaContext
-import com.meditag.domain.model.MedicineQaExchange
 import com.meditag.domain.model.Pack
 import com.meditag.domain.model.PackInput
 import com.meditag.domain.model.RegisteredPack
@@ -19,18 +17,14 @@ import com.meditag.domain.nfc.NfcMedicinePayload
 import com.meditag.domain.repository.AiRecognitionException
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.DrugInfoRepository
-import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
 import com.meditag.domain.scan.BarcodeKind
 import com.meditag.domain.scan.BarcodeResult
-import com.meditag.domain.usecase.AskMedicineQuestion
 import com.meditag.domain.usecase.BindTag
 import com.meditag.domain.usecase.LookupDrugByCode
 import com.meditag.domain.usecase.LookupDrugInstruction
 import com.meditag.domain.usecase.RecognizeMedicine
 import com.meditag.domain.usecase.RegisterMedicine
-import com.meditag.presentation.speech.SpeechInput
-import com.meditag.presentation.speech.StreamingSpeechSynthesizer
 import com.meditag.presentation.speech.VoiceGuide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -105,7 +99,6 @@ class EntryViewModelStandaloneTest {
         assertEquals("2027-03", state.expiryDate)
         assertEquals("(01)06901234567892(17)270301", state.scannedCode)
         assertEquals("已根据条码给出候选，请核对下面信息", state.recognitionHint)
-        assertTrue(voice.spoken.any { it.contains("信息已经填好") })
         assertEquals("饭后服用", state.instruction?.precautions)
         assertTrue(state.showInstruction)
     }
@@ -156,7 +149,6 @@ class EntryViewModelStandaloneTest {
         val state = viewModel.uiState.value
         assertFalse(state.recognizing)
         assertEquals("AI 密钥无效，请到设置里检查", state.error)
-        assertTrue(voice.spoken.contains("AI 密钥无效，请到设置里检查"))
     }
 
     @Test
@@ -548,30 +540,6 @@ class EntryViewModelStandaloneTest {
         lookupDrugByCode = LookupDrugByCode(drugInfo),
         lookupDrugInstruction = LookupDrugInstruction(drugInfo),
         medicineRepository = medicineRepo,
-        askMedicineQuestion = AskMedicineQuestion(
-            object : MedicineQaRepository {
-                override suspend fun answer(
-                    question: String,
-                    context: MedicineQaContext,
-                    history: List<MedicineQaExchange>,
-                    onDelta: (String) -> Unit,
-                ): String = error("本测试不涉及问答")
-            },
-        ),
-        speechInput = object : SpeechInput {
-            override fun start(
-                onPartial: (String) -> Unit,
-                onResult: (String) -> Unit,
-                onError: (String) -> Unit,
-            ) = Unit
-            override fun stop() = Unit
-        },
-        streamingTts = object : StreamingSpeechSynthesizer {
-            override fun start(onDone: () -> Unit, onError: (String) -> Unit) = Unit
-            override fun append(text: String) = Unit
-            override fun finish() = Unit
-            override fun cancel() = Unit
-        },
         voiceGuide = voice,
     )
 

@@ -1,18 +1,18 @@
 package com.meditag.domain.usecase
 
-import com.meditag.domain.model.MedicineQaContext
-import com.meditag.domain.model.MedicineQaExchange
+import com.meditag.domain.model.AssistantExchange
+import com.meditag.domain.model.AssistantPageContext
 import com.meditag.domain.repository.AiRecognitionException
-import com.meditag.domain.repository.MedicineQaRepository
+import com.meditag.domain.repository.AssistantRepository
 
-/** 结果页药品知识问答用例：拦截空问题后交给问答仓储。 */
-class AskMedicineQuestion(
-    private val repository: MedicineQaRepository,
+/** 全局助手问答用例：拦截空问题后交给助手问答仓储。 */
+class AskAssistantQuestion(
+    private val repository: AssistantRepository,
 ) {
     suspend operator fun invoke(
         question: String,
-        context: MedicineQaContext,
-        history: List<MedicineQaExchange> = emptyList(),
+        context: AssistantPageContext,
+        history: List<AssistantExchange> = emptyList(),
         onDelta: (String) -> Unit = {},
     ): String {
         val trimmed = question.trim()

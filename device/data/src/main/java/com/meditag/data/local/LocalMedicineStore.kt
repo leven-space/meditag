@@ -228,6 +228,38 @@ class LocalMedicineStore(private val rootDir: File) {
     /** 按索引里的相对路径解析照片文件；路径越界或文件不存在返回 null。 */
     fun resolvePhotoFile(relativePath: String): File? = mediaStore.resolve(relativePath)
 
+    /**
+     * 删除某盒中的一张照片：校验引用确实属于该盒 → 删文件 → 原子更新索引。
+     * 找不到药盒返回 null；路径不属于该盒或文件删除失败抛 [IOException]。
+     */
+    suspend fun deletePackPhoto(packId: String, relativePath: String): Pack? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val archive = read()
+            val pack = archive.packs.firstOrNull { it.id == packId } ?: return@withContext null
+            if (pack.photos.none { it.relativePath == relativePath }) {
+                throw IOException("这张照片不属于该药盒")
+            }
+            if (!mediaStore.deletePhoto(relativePath)) throw IOException("照片文件无法删除")
+            val updated = pack.copy(photos = pack.photos.filterNot { it.relativePath == relativePath })
+            write(archive.copy(packs = archive.packs.map { if (it.id == packId) updated else it }))
+            updated.toDomain()
+        }
+    }
+
+    /** 把指定照片移到该盒照片列表首位（封面）；找不到药盒返回 null，未知路径抛 [IOException]。 */
+    suspend fun setPackPhotoCover(packId: String, relativePath: String): Pack? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val archive = read()
+            val pack = archive.packs.firstOrNull { it.id == packId } ?: return@withContext null
+            val target = pack.photos.firstOrNull { it.relativePath == relativePath }
+                ?: throw IOException("找不到这张照片")
+            val reordered = listOf(target) + pack.photos.filterNot { it.relativePath == relativePath }
+            val updated = pack.copy(photos = reordered)
+            write(archive.copy(packs = archive.packs.map { if (it.id == packId) updated else it }))
+            updated.toDomain()
+        }
+    }
+
     private fun read(): MedicineArchive {
         val file = archiveFile()
         if (!file.exists()) return MedicineArchive()

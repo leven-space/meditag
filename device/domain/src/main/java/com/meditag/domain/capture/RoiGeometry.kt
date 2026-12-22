@@ -1,5 +1,7 @@
 package com.meditag.domain.capture
 
+import com.meditag.domain.model.NormPoint
+
 /** 传感器像素坐标。 */
 data class PixelPoint(val x: Int, val y: Int)
 
@@ -84,6 +86,110 @@ object RoiGeometry {
         val y0 = (displayHeight * top).toInt().coerceIn(0, (displayHeight - 1).coerceAtLeast(0))
         val y1 = (displayHeight * bottom).toInt().coerceIn(y0 + 1, displayHeight)
         return intArrayOf(x0, y0, x1, y1)
+    }
+
+    // ---------------------------------------------------------------------
+    // 归一化坐标链路（主体追踪 / Compose Overlay 使用）
+    //
+    // 追踪器在「未旋转的 sensor 分析帧」上工作，Overlay 在 PreviewView 视口归一化空间绘制，
+    // 中间经过两道变换：sensor ──旋转──▶ 显示帧 ──FILL_CENTER 裁切──▶ 预览视口。
+    // 每道都提供正反函数，保证种子（视口引导框→sensor）与结果（sensor 四边形→视口）可往返。
+    // ---------------------------------------------------------------------
+
+    /** sensor 归一化点 → 显示方向帧归一化点（rotationDegrees = sensor 顺时针到显示的角度）。 */
+    fun sensorNormalizedToDisplay(sx: Float, sy: Float, rotationDegrees: Int): NormPoint =
+        when (normalize(rotationDegrees)) {
+            90 -> NormPoint(1f - sy, sx)
+            180 -> NormPoint(1f - sx, 1f - sy)
+            270 -> NormPoint(sy, 1f - sx)
+            else -> NormPoint(sx, sy)
+        }
+
+    /** 显示方向帧归一化点 → sensor 归一化点（[sensorNormalizedToDisplay] 的逆变换）。 */
+    fun displayNormalizedToSensor(dx: Float, dy: Float, rotationDegrees: Int): NormPoint =
+        when (normalize(rotationDegrees)) {
+            90 -> NormPoint(dy, 1f - dx)
+            180 -> NormPoint(1f - dx, 1f - dy)
+            270 -> NormPoint(1f - dy, dx)
+            else -> NormPoint(dx, dy)
+        }
+
+    /**
+     * 显示帧归一化点 → PreviewView 视口归一化点（FILL_CENTER）。
+     *
+     * @param displayAspect 显示方向帧宽/高（如竖屏预览为 9/16）。
+     * @param viewportAspect PreviewView 可见区域宽/高。
+     */
+    fun displayNormalizedToViewport(
+        dx: Float,
+        dy: Float,
+        displayAspect: Float,
+        viewportAspect: Float,
+    ): NormPoint = fillCenterMap(dx, dy, displayAspect, viewportAspect, forward = true)
+
+    /** 视口归一化点 → 显示帧归一化点（[displayNormalizedToViewport] 的逆变换）。 */
+    fun viewportNormalizedToDisplay(
+        vx: Float,
+        vy: Float,
+        displayAspect: Float,
+        viewportAspect: Float,
+    ): NormPoint = fillCenterMap(vx, vy, displayAspect, viewportAspect, forward = false)
+
+    /** sensor 归一化点 → 视口归一化点（旋转 + FILL_CENTER 组合）。 */
+    fun sensorNormalizedToViewport(
+        sx: Float,
+        sy: Float,
+        rotationDegrees: Int,
+        displayAspect: Float,
+        viewportAspect: Float,
+    ): NormPoint {
+        val d = sensorNormalizedToDisplay(sx, sy, rotationDegrees)
+        return displayNormalizedToViewport(d.x, d.y, displayAspect, viewportAspect)
+    }
+
+    /** 视口归一化点 → sensor 归一化点（FILL_CENTER 逆 + 旋转逆组合）。 */
+    fun viewportNormalizedToSensor(
+        vx: Float,
+        vy: Float,
+        rotationDegrees: Int,
+        displayAspect: Float,
+        viewportAspect: Float,
+    ): NormPoint {
+        val d = viewportNormalizedToDisplay(vx, vy, displayAspect, viewportAspect)
+        return displayNormalizedToSensor(d.x, d.y, rotationDegrees)
+    }
+
+    /**
+     * FILL_CENTER 正/反映射。把显示帧建模为 [displayAspect] × 1 的矩形，等比放大铺满
+     * [viewportAspect] × 1 的视口，超出部分居中裁掉。
+     */
+    private fun fillCenterMap(
+        x: Float,
+        y: Float,
+        displayAspect: Float,
+        viewportAspect: Float,
+        forward: Boolean,
+    ): NormPoint {
+        val da = if (displayAspect.isFinite() && displayAspect > 0f) displayAspect else return NormPoint(x, y)
+        val va = if (viewportAspect.isFinite() && viewportAspect > 0f) viewportAspect else da
+        val scale = maxOf(va / da, 1f)
+        val visibleWidth = va / scale
+        val visibleHeight = 1f / scale
+        val offsetX = (da - visibleWidth) / 2f
+        val offsetY = (1f - visibleHeight) / 2f
+        return if (forward) {
+            // 显示归一化 → 显示逻辑单位 → 视口归一化
+            val unitX = x * da
+            NormPoint(
+                x = (unitX - offsetX) / visibleWidth,
+                y = (y - offsetY) / visibleHeight,
+            )
+        } else {
+            // 视口归一化 → 显示逻辑单位 → 显示归一化
+            val unitX = offsetX + x * visibleWidth
+            val unitY = offsetY + y * visibleHeight
+            NormPoint(x = unitX / da, y = unitY)
+        }
     }
 
     private fun isSwapped(rotationDegrees: Int): Boolean {

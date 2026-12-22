@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.meditag.domain.repository.AiSettingsRepository
+import com.meditag.domain.repository.GeneralSettingsRepository
 import com.meditag.presentation.speech.StreamingSpeechSynthesizer
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,6 +36,7 @@ import javax.inject.Singleton
 class DashScopeSpeechSynthesizer @Inject constructor(
     @Named("realtime") private val client: OkHttpClient,
     private val settingsRepository: AiSettingsRepository,
+    private val generalSettingsRepository: GeneralSettingsRepository,
 ) : StreamingSpeechSynthesizer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -53,7 +55,15 @@ class DashScopeSpeechSynthesizer @Inject constructor(
             onError(ERROR_BAD_ENDPOINT)
             return
         }
-        val current = Session(UUID.randomUUID().toString(), onDone, onError)
+        // 语速/音色来自通用设置；每次开始播报读取一次，设置页保存后下一轮即生效
+        val voiceSettings = generalSettingsRepository.load().sanitized()
+        val current = Session(
+            taskId = UUID.randomUUID().toString(),
+            onDone = onDone,
+            onError = onError,
+            voice = voiceSettings.voiceId,
+            rate = voiceSettings.speechRate.toDouble(),
+        )
         synchronized(lock) { session = current }
         val request = Request.Builder()
             .url("wss://$host$INFERENCE_PATH")
@@ -307,12 +317,12 @@ class DashScopeSpeechSynthesizer @Inject constructor(
         }
     }
 
-    private fun buildRunTask(taskId: String): String = JSONObject()
+    private fun buildRunTask(owner: Session): String = JSONObject()
         .put(
             "header",
             JSONObject()
                 .put("action", "run-task")
-                .put("task_id", taskId)
+                .put("task_id", owner.taskId)
                 .put("streaming", "duplex"),
         )
         .put(
@@ -327,11 +337,11 @@ class DashScopeSpeechSynthesizer @Inject constructor(
                     "parameters",
                     JSONObject()
                         .put("text_type", "PlainText")
-                        .put("voice", TTS_VOICE)
+                        .put("voice", owner.voice)
                         .put("format", "pcm")
                         .put("sample_rate", SAMPLE_RATE)
                         .put("volume", 60)
-                        .put("rate", 1.0)
+                        .put("rate", owner.rate)
                         .put("pitch", 1.0)
                         .put("enable_ssml", false),
                 ),
@@ -357,7 +367,7 @@ class DashScopeSpeechSynthesizer @Inject constructor(
                     return
                 }
                 owner.socket = webSocket
-                webSocket.send(buildRunTask(owner.taskId))
+                webSocket.send(buildRunTask(owner))
             }
         }
 
@@ -389,6 +399,8 @@ class DashScopeSpeechSynthesizer @Inject constructor(
         val taskId: String,
         val onDone: () -> Unit,
         val onError: (String) -> Unit,
+        val voice: String,
+        val rate: Double,
     ) {
         val executor: ExecutorService = Executors.newSingleThreadExecutor()
         @Volatile var stopped = false
@@ -411,7 +423,6 @@ class DashScopeSpeechSynthesizer @Inject constructor(
         const val TAG = "MeditagTts"
         const val INFERENCE_PATH = "/api-ws/v1/inference"
         const val TTS_MODEL = "cosyvoice-v2"
-        const val TTS_VOICE = "longxiaochun_v2"
         const val SAMPLE_RATE = 22050
         const val BYTES_PER_FRAME = 2
         const val AUDIO_TIMEOUT_MS = 15_000L

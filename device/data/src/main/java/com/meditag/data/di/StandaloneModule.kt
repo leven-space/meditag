@@ -6,16 +6,18 @@ import com.meditag.data.ai.DashScopeDiagnosticsRepository
 import com.meditag.data.local.LocalInstructionCache
 import com.meditag.data.local.LocalMedicineStore
 import com.meditag.data.repository.DirectAiRecognitionRepository
+import com.meditag.data.repository.DirectAssistantRepository
 import com.meditag.data.repository.DirectDrugInfoRepository
-import com.meditag.data.repository.DirectMedicineQaRepository
 import com.meditag.data.repository.LocalMedicineRepository
 import com.meditag.data.scan.BarcodeScanner
 import com.meditag.data.scan.ZxingBarcodeScanner
+import com.meditag.data.settings.GeneralSettingsStore
 import com.meditag.domain.repository.AiDiagnosticsRepository
 import com.meditag.domain.repository.AiRecognitionRepository
 import com.meditag.domain.repository.AiSettingsRepository
+import com.meditag.domain.repository.AssistantRepository
 import com.meditag.domain.repository.DrugInfoRepository
-import com.meditag.domain.repository.MedicineQaRepository
+import com.meditag.domain.repository.GeneralSettingsRepository
 import com.meditag.domain.repository.MedicineRepository
 import dagger.Module
 import dagger.Provides
@@ -78,6 +80,10 @@ object StandaloneModule {
 
     @Provides
     @Singleton
+    fun provideGeneralSettingsRepository(impl: GeneralSettingsStore): GeneralSettingsRepository = impl
+
+    @Provides
+    @Singleton
     fun provideBarcodeScanner(impl: ZxingBarcodeScanner): BarcodeScanner = impl
 
     @Provides
@@ -93,8 +99,8 @@ object StandaloneModule {
     @Singleton
     fun provideDrugInfoRepository(impl: DirectDrugInfoRepository): DrugInfoRepository = impl
 
-    /** 结果页药品知识问答：设备直连大模型纯文本多轮对话，与识别共用配置和网络通道。 */
+    /** 全局语音助手问答：设备直连大模型纯文本多轮对话，与识别共用配置和网络通道。 */
     @Provides
     @Singleton
-    fun provideMedicineQaRepository(impl: DirectMedicineQaRepository): MedicineQaRepository = impl
+    fun provideAssistantRepository(impl: DirectAssistantRepository): AssistantRepository = impl
 }

@@ -1,12 +1,11 @@
 package com.meditag.app.di
 
 import com.meditag.domain.repository.AiRecognitionRepository
+import com.meditag.domain.repository.AssistantRepository
 import com.meditag.domain.repository.DrugInfoRepository
-import com.meditag.domain.repository.MedicineQaRepository
 import com.meditag.domain.repository.MedicineRepository
-import com.meditag.domain.usecase.AskMedicineQuestion
+import com.meditag.domain.usecase.AskAssistantQuestion
 import com.meditag.domain.usecase.BindTag
-import com.meditag.domain.usecase.BuildMedicineAnnouncement
 import com.meditag.domain.usecase.CalculateExpiryStatus
 import com.meditag.domain.usecase.ConfirmCandidate
 import com.meditag.domain.usecase.DeletePack
@@ -52,10 +51,6 @@ object UseCaseModule {
 
     @Provides
     @ViewModelScoped
-    fun provideBuildMedicineAnnouncement(): BuildMedicineAnnouncement = BuildMedicineAnnouncement()
-
-    @Provides
-    @ViewModelScoped
     fun provideRecognizeMedicine(repository: AiRecognitionRepository): RecognizeMedicine =
         RecognizeMedicine(repository)
 
@@ -71,8 +66,8 @@ object UseCaseModule {
 
     @Provides
     @ViewModelScoped
-    fun provideAskMedicineQuestion(repository: MedicineQaRepository): AskMedicineQuestion =
-        AskMedicineQuestion(repository)
+    fun provideAskAssistantQuestion(repository: AssistantRepository): AskAssistantQuestion =
+        AskAssistantQuestion(repository)
 
     @Provides
     @ViewModelScoped

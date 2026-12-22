@@ -12,8 +12,9 @@ import java.util.UUID
  * 药品识别照片的本地存储（纯 JVM，可单测）：
  * 根目录 `<rootDir>/media/medicines/<packId>/<face>_<photoId>.jpg`（按批次/盒分目录）。
  *
- * 只接收确认入库时关联的已处理 JPEG（≤8MB、按面去重、最多 6 张）；写入先落 `.tmp` 再重命名，
- * 失败由调用方回滚目录；对外只暴露相对路径，读取时做目录穿越校验。
+ * 只接收确认入库时关联的已处理 JPEG（≤8MB、按面去重、最多 [MAX_PHOTOS] 张 = 6 张视频/照片帧
+ * + 最多 3 张条码面证据帧）；写入先落 `.tmp` 再重命名，失败由调用方回滚目录；
+ * 对外只暴露相对路径，读取时做目录穿越校验。
  */
 internal class LocalMedicineMediaStore(private val rootDir: File) {
 
@@ -85,6 +86,19 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
         return candidate.takeIf { it.isFile }
     }
 
+    /**
+     * 删除单张照片文件；复用 [resolve] 的目录穿越校验，只允许删 media/medicines 内文件。
+     * 文件已不存在视为成功（索引引用仍应被清理）；路径越界返回 false。
+     */
+    fun deletePhoto(relativePath: String): Boolean {
+        val root = mediaRoot.canonicalFile
+        val candidate = File(rootDir, relativePath).canonicalFile
+        val rootPrefix = root.path + File.separator
+        if (!candidate.path.startsWith(rootPrefix)) return false
+        if (!candidate.exists()) return true
+        return candidate.delete()
+    }
+
     /** 清理 media/medicines 下未被任何批次引用的孤儿目录（崩溃残留/历史垃圾）。 */
     fun pruneOrphans(validPackIds: Set<String>) {
         val dirs = mediaRoot.listFiles { file -> file.isDirectory } ?: return
@@ -126,7 +140,7 @@ internal class LocalMedicineMediaStore(private val rootDir: File) {
 
     companion object {
         const val MEDIA_DIR = "media/medicines"
-        const val MAX_PHOTOS = 6
+        const val MAX_PHOTOS = 9
         const val MAX_PHOTO_BYTES = 8 * 1024 * 1024
         const val MIME_JPEG = "image/jpeg"
         private const val HEX_DIGITS = "0123456789abcdef"

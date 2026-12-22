@@ -4,7 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * iPhone 健康风格浅色配色的对比度守门测试（WCAG AA 正文 ≥4.5:1）。
+ * 方案 B「清砚」浅色配色的对比度守门测试（WCAG AA 正文 ≥4.5:1）。
  * 颜色常量放 domain（纯 JVM，无 Android 依赖），presentation 层直接引用，避免两套色值漂移。
  */
 class ColorContrastTest {
@@ -39,20 +39,20 @@ class ColorContrastTest {
     @Test
     fun `button label on brand colors passes WCAG AA`() {
         assertContrast("onPrimary/primary", ElderlyPalette.OnPrimary, ElderlyPalette.Primary)
-        assertContrast("onRose/rose", ElderlyPalette.OnRose, ElderlyPalette.Rose)
+        assertContrast("onRecognize/recognize", ElderlyPalette.OnRecognize, ElderlyPalette.Recognize)
     }
 
     @Test
     fun `brand accents remain readable as text on white cards`() {
         // 首页固定卡底部的彩色操作文字画在白卡上
         assertContrast("primary/surface", ElderlyPalette.Primary, ElderlyPalette.Surface)
-        assertContrast("rose/surface", ElderlyPalette.Rose, ElderlyPalette.Surface)
+        assertContrast("recognize/surface", ElderlyPalette.Recognize, ElderlyPalette.Surface)
     }
 
     @Test
     fun `soft brand containers pass WCAG AA with their dark text`() {
         assertContrast("onPrimaryContainer/primaryContainer", ElderlyPalette.OnPrimaryContainer, ElderlyPalette.PrimaryContainer)
-        assertContrast("onRoseSoft/roseSoft", ElderlyPalette.OnRoseSoft, ElderlyPalette.RoseSoft)
+        assertContrast("onRecognizeSoft/recognizeSoft", ElderlyPalette.OnRecognizeSoft, ElderlyPalette.RecognizeSoft)
     }
 
     @Test
