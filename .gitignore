@@ -34,6 +34,9 @@ node_modules/
 __pycache__/
 *.py[cod]
 
+# hardware 本地校验产物（Bambu Studio --info 输出等）
+/hardware/result.json
+
 # Agent / 设计工具本地缓存与产物
 # 注意：.trae/ 整体忽略，其中的技能、specs、计划文档在提交时用 git add -f 选择性收录
 .trae/
