@@ -29,3 +29,15 @@ node_modules/
 # 日志与临时
 *.log
 *.tmp
+
+# Python 缓存（hardware 构建/辅助脚本）
+__pycache__/
+*.py[cod]
+
+# Agent / 设计工具本地缓存与产物
+# 注意：.trae/ 整体忽略，其中的技能、specs、计划文档在提交时用 git add -f 选择性收录
+.trae/
+.designkit-history-delivery/
+.trae-html-share-packages/
+.workbuddy/
+designkit-artifacts/
