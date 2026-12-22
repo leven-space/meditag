@@ -8,7 +8,46 @@
 
 ---
 
-## 1. 设计方向
+## 0. 2026-12-22 更新：视觉主题切换为方案 B「清砚 Clear Clinical」
+
+> 三版 HTML 重设计原型（`prototype/redesign-20261222/index.html`，A 暖禾 / B 清砚 / C 曜石）评审后，用户选定 **方案 B** 并已落地到 Compose 代码。下文 §1 起为 2026-12-20 iPhone 健康风格的历史记录，**页面结构、交互与适老红线仍然有效，但色值、圆角与组件质感以本节及 `device/domain/.../ElderlyPalette.kt` 现状为准**。
+
+### 0.1 新设计令牌（单一来源不变：`ElderlyPalette.kt`）
+
+| Token | 旧值（Health） | 新值（清砚 B） |
+|---|---|---|
+| Background / 纵向渐变 | `#F2F2F7` | `#ECF1F8`，顶 `#EEF3FA` → 底 `#E9EFF7`（根 Surface 微渐变） |
+| SurfaceVariant（输入槽） | `#E9E9EE` | `#F0F4FA` |
+| Separator / 新增 CardBorder | `#E5E5EA` / — | `#DEE6F1` / 卡片细描边 `#E3EAF4` |
+| Primary 主色 | Teal `#047F92` | 医疗蓝 `#1268D6`（渐变 `#2378E4 → #0F5FC9`） |
+| 识别色（原 Rose 正名 Recognize） | 玫瑰红 `#BE123C` | 堇紫 `#6A48D6`；浅底 `#ECE7FC` / 深字 `#5131B3` |
+| OnSurface / OnSurfaceVariant | `#1C1C1E` / `#636366` | 墨蓝 `#0E2036` / 岩蓝 `#50637B` |
+| Valid | `#1F7A34` | `#0B7A49`（浅 `#DDF4E8` / 深 `#0A6A3E`） |
+| Expiring | `#B45309` | 不变（浅底改为 `#FBF0D5` / 深字 `#905509`） |
+| Expired / Error | `#C81E1E` | `#DB2A2A`（浅 `#FCE2E0` / 深 `#A31D1D`） |
+| Unknown | `#5C5C61` | `#5A6B82`（浅 `#E8EDF5` / 深 `#48586E`） |
+| 卡片 / 控件圆角 | `24dp` / `16dp` | `20dp` / `14dp`（筛选 chip `12dp`） |
+
+> HTML 原型稿中的 `#0F975B`（绿）、`#CF7D07`（琥珀）、`#6C7C92`（灰蓝）实色配白字对比度仅 3.2–4.2:1，落地时已在同色相内加深为 `#0B7A49 / #B45309 / #5A6B82`；全部 20 组文字/图标配对由 `ColorContrastTest` 守门通过（≥4.5:1）。
+
+### 0.2 组件语言变更（`components/HealthComponents.kt` 等）
+
+- `HealthCard`：白卡 + 1dp `CardBorder` 细描边 + 2dp 轻投影（原为无描边无阴影）；嵌套子卡可传 `border = null` / `shadowElevation = 0.dp` 保持扁平。
+- `HealthPillButton`：全圆角胶囊 → `RoundedCornerShape(14dp)`；默认主操作使用医疗蓝纵向微渐变 `PrimaryButtonBrush`，显式语义色按钮仍为实色。
+- 返回胶囊钮 / 圆形图标钮：补 1dp 细描边。
+- 表单输入槽 `HealthFormRow`：浅蓝灰底 + 1dp 细描边。
+- 药箱列表卡 `InventoryMedicineCard`：新增清砚标志性的**顶部 4dp 状态色条**（两端内收 20dp、底部圆角，颜色取效期状态实色）；筛选 chip 由全圆角胶囊改为 12dp 圆角方块，未选中带细描边；批次选择行带描边、选中态为主色描边 + 浅蓝底。
+- 扫码取景框 / 手电筒激活色：`#4F46E5` 对齐为识别堇紫 `#6A48D6` / 主色蓝 `#1268D6`。
+
+### 0.3 验证
+
+- `./gradlew test`：domain / data / presentation 全量单测通过（含 `ColorContrastTest`、`ElderlySizesTest`）；`:app:assembleDebug` 成功。
+- 真机（24115RA8EC，横屏 2712×1220）安装回归：首页三入口（蓝/堇紫/深绿徽章 + 雾蓝渐变底）、药箱页（R12 筛选 chip、浅红过期横幅、顶部红条药卡）、碰一碰识别空态（堇紫感应环）均符合方案 B 原型。
+- 本轮仅改 Android 端主题/组件 token 与少量形状，**未改动导航、状态机与业务逻辑，未提交 Git**。
+
+---
+
+## 1. 设计方向（2026-12-20 iPhone 健康风格，历史记录）
 
 以 iOS「健康」App 的信息层级与视觉语法为蓝本，而不是照搬其内容：
 
